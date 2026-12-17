@@ -1,0 +1,18 @@
+name = "inquiry-api"
+main = "src/worker.js"
+compatibility_date = "2026-12-17"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+CACHE_TTL_SECONDS = "60"
+MAX_FILE_SIZE = "20971520"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "inquiry-db"
+database_id = "d689e865-4689-4204-aef4-be027f3dd081"
+migrations_dir = "migrations"
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "d9a5dc32c7dd4edcab41b15249f3aa2f"

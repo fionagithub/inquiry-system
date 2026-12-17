@@ -476,7 +476,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import request from '../api/request'
+import request, { apiUrl } from '../api/request'
 import { categoryIcon, categoryLabel, formatSize, formatTime } from '../utils/file'
 import { getSettings } from '../utils/settings'
 import { getDraft, removeDraft, saveDraft } from '../utils/draft'
@@ -542,7 +542,7 @@ const otherColumns = computed(() => columns.value.slice(1))
 const isImage = computed(() => file.value?.category === 'image')
 const isPdf = computed(() => file.value?.category === 'pdf')
 const isExcel = computed(() => file.value?.category === 'excel')
-const rawUrl = computed(() => (file.value ? `/api/files/${file.value.id}/raw` : ''))
+const rawUrl = computed(() => (file.value ? apiUrl(`/files/${file.value.id}/raw`) : ''))
 
 const visibleRows = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
@@ -1577,7 +1577,7 @@ function goSettings() {
 function downloadFile() {
   if (!file.value) return
   const link = document.createElement('a')
-  link.href = `/api/files/${file.value.id}/download`
+  link.href = apiUrl(`/files/${file.value.id}/download`)
   link.download = file.value.originalName || 'download'
   document.body.appendChild(link)
   link.click()

@@ -203,7 +203,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import request from '../api/request'
+import request, { apiUrl } from '../api/request'
 import {
   categoryIcon,
   categoryLabel,
@@ -343,7 +343,7 @@ function miniProgramPath(file) {
 }
 
 function autoReplyText(file) {
-  return `文件《${file.originalName}》已上传成功，下载地址：${window.location.origin}/api/files/${file.id}/download`
+  return `文件《${file.originalName}》已上传成功，下载地址：${apiUrl(`/files/${file.id}/download`)}`
 }
 
 async function copyWithToast(text, successMessage) {
@@ -381,7 +381,7 @@ function openDetail(file) {
 
 function downloadFile(file) {
   const link = document.createElement('a')
-  link.href = `/api/files/${file.id}/download`
+  link.href = apiUrl(`/files/${file.id}/download`)
   link.download = file.originalName || 'download'
   document.body.appendChild(link)
   link.click()

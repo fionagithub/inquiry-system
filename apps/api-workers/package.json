@@ -1,0 +1,20 @@
+{
+  "name": "inquiry-api-workers",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "客户询价系统后端 - Cloudflare Workers + D1 + KV（文件存 D1 分块）",
+  "main": "src/worker.js",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply inquiry-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply inquiry-db --remote"
+  },
+  "dependencies": {
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

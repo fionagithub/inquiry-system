@@ -1,14 +1,15 @@
 # 客户询价系统
 
-前端 Vue 3 + Vue Router + Axios，后端 Express + Prisma，数据库 PostgreSQL，缓存 Redis，全部用 Docker Compose 编排。
+前端 Vue 3 + Vue Router + Axios，后端 Cloudflare Workers，数据库 Cloudflare D1（SQLite），缓存 Cloudflare KV，上传文件以分块形式保存在 D1。原 Express + PostgreSQL + Redis 版本保留在 `apps/api`，用于本地或回滚。
 
 ## 技术栈
 
 - 前端：Vue 3 + Vite + Vue Router 4 + Axios，纯 JavaScript
-- 后端：Express 4 + Prisma 6，纯 JavaScript（ESM）
-- 数据库：PostgreSQL 16
-- 缓存：Redis 8
-- 部署：Docker Compose，前端用 Nginx 托管并反代 /api
+- 后端：Cloudflare Workers，纯 JavaScript（ESM）
+- 数据库：Cloudflare D1（SQLite）
+- 缓存：Cloudflare KV（列表缓存，TTL 最少 60 秒）
+- 文件存储：D1 分块（单块 1MB，规避 D1 单行 2MB 限制）
+- 部署：Wrangler
 
 ## 目录结构
 
@@ -26,16 +27,18 @@ inquiry-system/
 │   │   │   └── assets/main.css
 │   │   ├── nginx/default.conf
 │   │   └── Dockerfile
-│   └── api/          # Express 后端
+│   ├── api/          # 旧版 Express 后端（保留用于本地/回滚）
+│   │   ├── src/
+│   │   ├── prisma/
+│   │   └── Dockerfile
+│   └── api-workers/  # 当前 Workers 后端
 │       ├── src/
-│       │   ├── index.js
-│       │   ├── prisma.js
-│       │   ├── redis.js
-│       │   └── routes/
-│       │       ├── inquiries.js
-│       │       └── files.js             # 文件上传、解析、下载、导出
-│       ├── prisma/schema.prisma
-│       └── Dockerfile
+│       │   ├── worker.js
+│       │   ├── routes/
+│       │   ├── cache.js
+│       │   └── db.js
+│       ├── migrations/0001_init.sql
+│       └── wrangler.toml
 ```
 
 ## 一键启动（推荐）
@@ -94,26 +97,54 @@ npm install
 npm run dev
 ```
 
-访问 http://localhost:5173 ，/api 已在 vite.config.js 代理到 3000 端口。
+访问 http://localhost:5173 。生产构建默认调用 `https://inquiry-api.543633378.workers.dev/api`，可通过 `VITE_API_ORIGIN` 覆盖后端域名；本地开发时 `/api` 仍由 `vite.config.js` 代理到 8787 端口。
+
+## Workers 后端本地开发（当前版本）
+
+```bash
+cd apps/api-workers
+npm install
+npm run db:migrate:local
+npm run dev
+```
+
+Workers 默认监听 8787。浏览器访问 http://localhost:5173 即可联调 Workers + D1 + KV。
+
+## 部署到 Cloudflare
+
+前置：`npx wrangler login` 完成登录。
+
+```bash
+cd apps/api-workers
+
+# 首次部署前创建资源，并把输出中的 ID 回填到 wrangler.toml
+npx wrangler d1 create inquiry-db
+npx wrangler kv namespace create CACHE
+
+npm run db:migrate:remote
+npm run deploy
+```
+
+D1 初始化为空表，旧 PostgreSQL 数据需单独导出导入；上传文件按 1MB 分块存入 D1。KV 缓存 TTL 最少 60 秒。
 
 ## 接口说明
 
 - `GET  /api/health` 健康检查
 - `POST /api/inquiries` 客户提交询价，body：`{ productName, spec?, quantity?, contact?, remark? }`
-- `GET  /api/inquiries` 查询询价列表（带 30 秒 Redis 缓存）
+- `GET  /api/inquiries` 查询询价列表（带 KV 缓存，TTL 最少 60 秒）
 - `PATCH /api/inquiries/:id/quote` 后台报价，body：`{ price, quoteNote? }`
 
 ### 文件上传与详情
 
 - `POST   /api/files/upload` 上传文件或图片（multipart/form-data，字段名 `file`，单文件 ≤ 20MB）
   - 上传 Excel / CSV 会自动解析首个工作表（首行为表头），保存为 `columns` / `rows`
-- `GET    /api/files` 上传记录列表（带 30 秒 Redis 缓存）
+- `GET    /api/files` 上传记录列表（带 KV 缓存，TTL 最少 60 秒）
 - `GET    /api/files/:id` 文件详情（含解析出的 `columns`、`rows`，用于表格/卡片视图）
-- `PUT    /api/files/:id` 保存更新表格数据，body：`{ columns, rows }`，同时重新生成本地 Excel 文件
+- `PUT    /api/files/:id` 保存更新表格数据，body：`{ columns, rows }`，同时重新生成 D1 中的 Excel 文件
 - `GET    /api/files/:id/download` 下载原文件（累计下载次数）
 - `GET    /api/files/:id/raw` 在线预览原文件（图片 / PDF）
 - `GET    /api/files/:id/export` 将解析出的表格数据导出为 Excel
-- `DELETE /api/files/:id` 删除上传记录及本地文件
+- `DELETE /api/files/:id` 删除上传记录及 D1 中的文件分块
 
 ### 前端页面
 
