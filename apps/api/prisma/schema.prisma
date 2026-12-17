@@ -1,0 +1,51 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 询价单：客户录入产品，后台填写价格
+model Inquiry {
+  id          Int        @id @default(autoincrement())
+  productName String     @map("product_name")
+  spec        String?
+  quantity    Int?
+  contact     String?
+  remark      String?
+  // 报价相关字段，后台填写
+  price       Decimal?   @db.Decimal(12, 2)
+  quoteNote   String?    @map("quote_note")
+  status      InquiryStatus @default(PENDING)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  @@map("inquiries")
+}
+
+enum InquiryStatus {
+  PENDING   // 待报价
+  QUOTED    // 已报价
+  CLOSED    // 已关闭
+}
+
+// 上传的文件/图片：Excel/CSV 解析后的表格数据存入 columns / rows
+model UploadedFile {
+  id            Int      @id @default(autoincrement())
+  originalName  String   @map("original_name")
+  storedName    String   @map("stored_name")
+  mimeType      String?  @map("mime_type")
+  // excel / word / pdf / image / other
+  category      String
+  size          Int
+  sheetName     String?  @map("sheet_name")
+  columns       Json?
+  rows          Json?
+  rowCount      Int      @default(0) @map("row_count")
+  downloadCount Int      @default(0) @map("download_count")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("uploaded_files")
+}

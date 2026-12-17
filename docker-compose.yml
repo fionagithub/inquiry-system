@@ -1,0 +1,61 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: inquiry-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: inquiry
+      POSTGRES_PASSWORD: inquiry123
+      POSTGRES_DB: inquiry
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inquiry -d inquiry"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    container_name: inquiry-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+
+  api:
+    build: ./apps/api
+    container_name: inquiry-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://inquiry:inquiry123@db:5432/inquiry?schema=public
+      REDIS_URL: redis://redis:6379
+      PORT: 3000
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads_data:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    ports:
+      - "3000:3000"
+
+  web:
+    build: ./apps/web
+    container_name: inquiry-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
+volumes:
+  pg_data:
+  redis_data:
+  uploads_data:

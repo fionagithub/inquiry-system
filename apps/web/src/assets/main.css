@@ -1,0 +1,258 @@
+:root {
+  --primary: #2f7bff;
+  --primary-dark: #1f63d6;
+  --success: #22b573;
+  --bg: #f5f7fa;
+  --text: #1f2937;
+  --header-h: 52px;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+/* 顶栏：参考截图的蓝色导航条 */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  height: var(--header-h);
+  background: linear-gradient(90deg, var(--primary-dark), var(--primary));
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(47, 123, 255, 0.25);
+}
+
+.header-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+}
+
+.header-title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.header-nav {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nav-link {
+  color: rgba(255, 255, 255, 0.85);
+  text-decoration: none;
+  font-size: 13.5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.nav-link:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.nav-link.router-link-active {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.2);
+  font-weight: 600;
+}
+
+.app-main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+/* 通用按钮 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 0.15s, opacity 0.15s, background 0.15s;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn:not(:disabled):hover {
+  filter: brightness(1.05);
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: #fff;
+}
+
+.btn-success {
+  background: var(--success);
+  color: #fff;
+}
+
+.btn-plain {
+  background: #fff;
+  color: #374151;
+  border: 1px solid #d8e0eb;
+}
+
+.btn-plain:not(:disabled):hover {
+  background: #f5f8fc;
+  filter: none;
+}
+
+.btn-lg {
+  padding: 10px 24px;
+  font-size: 15px;
+}
+
+/* 文件类型图标 */
+.file-icon {
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: 0;
+  box-shadow: 0 6px 14px rgba(15, 45, 90, 0.16);
+}
+
+.file-icon.small {
+  width: 34px;
+  height: 34px;
+  font-size: 16px;
+  border-radius: 8px;
+  box-shadow: 0 3px 8px rgba(15, 45, 90, 0.14);
+}
+
+.file-icon.large {
+  width: 76px;
+  height: 76px;
+  font-size: 34px;
+  border-radius: 14px;
+}
+
+.file-icon.type-excel {
+  background: linear-gradient(135deg, #2f9e62, #1b7a44);
+}
+
+.file-icon.type-word {
+  background: linear-gradient(135deg, #4a82e0, #2b579a);
+}
+
+.file-icon.type-pdf {
+  background: linear-gradient(135deg, #f05a4f, #d93025);
+}
+
+.file-icon.type-image {
+  background: linear-gradient(135deg, #9b7bff, #6d4df0);
+}
+
+.file-icon.type-other {
+  background: linear-gradient(135deg, #94a3b8, #64748b);
+}
+
+/* 加载 / 空状态 */
+.state-box {
+  padding: 40px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  color: #6b7280;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.state-box.error {
+  color: #d93025;
+}
+
+/* 轻提示 */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 36px;
+  transform: translateX(-50%);
+  z-index: 999;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: rgba(31, 41, 55, 0.92);
+  color: #fff;
+  font-size: 14px;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.toast-enter-active,
+.toast-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translate(-50%, 8px);
+}
+
+/* 手机端适配 */
+@media (max-width: 640px) {
+  :root {
+    --header-h: 48px;
+  }
+  .header-title {
+    font-size: 16px;
+  }
+  .app-main {
+    padding: 12px;
+  }
+  .toast {
+    max-width: calc(100vw - 32px);
+    white-space: normal;
+    text-align: center;
+  }
+}
