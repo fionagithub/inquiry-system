@@ -57,7 +57,8 @@
           </svg>
           {{ uploading ? '上传中...' : '上传附件' }}
         </button>
-        <button class="btn btn-success" :disabled="!featuredFile" @click="copyAutoReply">
+     
+    <!--    <button class="btn btn-success" :disabled="!featuredFile" @click="copyAutoReply">
           复制自动回复
         </button>
         <button class="btn btn-success" :disabled="!featuredFile" @click="copyMiniPath">
@@ -65,7 +66,7 @@
         </button>
         <button class="btn btn-success" :disabled="!featuredFile" @click="copyDirectLink">
           复制直达链接
-        </button>
+        </button>-->
       </div>
 
       <input
@@ -99,8 +100,9 @@
         <li>
           <strong>查看上传记录</strong>
           <span>
-            上传成功后，文件会显示在「最近上传」表格中，可复制自动回复、小程序路径和直达链接，也可直接下载或删除。
+            上传成功后，文件会显示在「最近上传」表格中
           </span>
+    <!--  可复制自动回复、小程序路径和直达链接，也可直接下载或删除。 -->
         </li>
         <li>
           <strong>进入文件详情</strong>
@@ -129,9 +131,9 @@
               <th>名称</th>
               <th>大小</th>
               <th>下载</th>
-              <th>自动回复</th>
+               <!--   <th>自动回复</th>
               <th>小程序路径</th>
-              <th>直达链接</th>
+              <th>直达链接</th> -->
               <th>时间</th>
               <th>操作</th>
             </tr>
@@ -154,7 +156,7 @@
               </td>
               <td class="nowrap">{{ formatSize(file.size) }}</td>
               <td class="nowrap">{{ file.downloadCount ?? 0 }}</td>
-              <td>
+                 <!--    <td>
                 <button
                   class="mini-btn green"
                   @click.stop="copyWithToast(autoReplyText(file), '自动回复内容已复制')"
@@ -177,7 +179,7 @@
                 >
                   复制
                 </button>
-              </td>
+              </td> -->
               <td class="nowrap time-cell">{{ formatTime(file.createdAt) }}</td>
               <td>
                 <div class="row-actions">
