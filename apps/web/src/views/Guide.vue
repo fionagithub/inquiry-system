@@ -55,9 +55,9 @@ function goUpload() {
   padding: 24px 20px 40px;
   border-radius: 18px;
   overflow: hidden;
-  background: linear-gradient(160deg, #ffd15c 0%, #f9bb32 52%, #f0a91f 100%);
+  background: #154973;
   color: #fff;
-  box-shadow: 0 8px 24px rgba(220, 150, 20, 0.24);
+  box-shadow: 0 8px 24px rgba(21, 73, 115, 0.24);
 }
 
 .skip-link {
@@ -66,8 +66,8 @@ function goUpload() {
   right: 20px;
   z-index: 2;
   border: none;
-  background: rgba(255, 255, 255, 0.18);
-  color: #eaf5ff;
+  background: rgba(255, 255, 255, 0.14);
+  color: #a8d6f5;
   border-radius: 999px;
   padding: 6px 16px;
   font-size: 14px;
@@ -76,8 +76,8 @@ function goUpload() {
 }
 
 .skip-link:hover {
-  background: rgba(255, 255, 255, 0.3);
-  color: #fff;
+  background: rgba(255, 255, 255, 0.24);
+  color: #d5ecff;
 }
 
 .guide-art {
@@ -158,7 +158,7 @@ function goUpload() {
   border: none;
   border-radius: 999px;
   background: #fff;
-  color: #e69512;
+  color: #154973;
   font-size: 16px;
   font-weight: 700;
   cursor: pointer;

@@ -52,7 +52,7 @@
       <p>{{ error }}</p>
       <div class="state-actions">
         <button class="btn btn-primary" @click="loadDetail">重新加载</button>
-        <button class="btn btn-plain" @click="goHome">返回首页</button>
+
       </div>
     </div>
 
@@ -238,7 +238,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import Spreadsheet from 'x-data-spreadsheet'
 import zhCN from 'x-data-spreadsheet/dist/locale/zh-cn'
 import 'x-data-spreadsheet/dist/xspreadsheet.css'
@@ -249,7 +249,6 @@ import { fromSheetData, toSheetData } from '../utils/spreadsheet'
 Spreadsheet.locale('zh-cn', zhCN)
 
 const route = useRoute()
-const router = useRouter()
 
 const loading = ref(true)
 const error = ref('')
@@ -552,10 +551,6 @@ async function saveFile() {
   } finally {
     saving.value = false
   }
-}
-
-function goHome() {
-  router.push({ name: 'home' })
 }
 
 function downloadFile() {

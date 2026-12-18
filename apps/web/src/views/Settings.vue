@@ -1,19 +1,6 @@
 <template>
   <section class="settings-page">
     <div class="settings-topbar">
-      <button class="back-btn" @click="goHome">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <path
-            d="M15 5l-7 7 7 7"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-        返回首页
-      </button>
       <div class="settings-heading">
         <h2>系统设置</h2>
         <p>配置文件详情页自动同步缓存本地数据的间隔时间</p>
@@ -128,7 +115,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+
 import {
   DEFAULT_SETTINGS,
   FILE_DISPLAY_PRESETS,
@@ -142,7 +129,6 @@ import { clearAllDrafts, listDraftKeys } from '../utils/draft'
 
 const presets = [1, 2, 5, 10, 30]
 
-const router = useRouter()
 const initialSettings = getSettings()
 const minutes = ref(initialSettings.autoSaveMinutes)
 const displayDays = ref(initialSettings.fileDisplayDays)
@@ -217,9 +203,6 @@ function clearDrafts() {
   showToast('本地缓存草稿已清空')
 }
 
-function goHome() {
-  router.push({ name: 'home' })
-}
 </script>
 
 <style scoped>
@@ -237,25 +220,6 @@ function goHome() {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.back-btn {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: none;
-  background: #f2f6fc;
-  color: var(--primary);
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.back-btn:hover {
-  background: #e4efff;
 }
 
 .settings-heading h2 {

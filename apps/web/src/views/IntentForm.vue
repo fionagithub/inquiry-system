@@ -1,14 +1,5 @@
 <template>
   <section class="intent-page">
-    <div class="detail-topbar">
-      <button class="back-btn" type="button" @click="goGuide">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        返回引导页
-      </button>
-    </div>
-
     <div class="intent-heading">
       <h2> CNC 加工要点</h2>
     </div>
@@ -403,10 +394,6 @@ function openMap() {
   )
 }
 
-function goGuide() {
-  router.push({ name: 'guide' })
-}
-
 function skip() {
   router.push({ name: 'home' })
 }
@@ -499,31 +486,6 @@ watch(form, persist, { deep: true })
   gap: 14px;
 }
 
-.detail-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  background: #fff;
-  border-radius: 12px;
-  padding: 12px 18px;
-  box-shadow: 0 2px 10px rgba(15, 45, 90, 0.06);
-}
-
-.back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: none;
-  background: #f2f6fc;
-  color: var(--primary);
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
 .autosave-tip {
   font-size: 12px;
   color: #9ca3af;
@@ -531,7 +493,8 @@ watch(form, persist, { deep: true })
 
 .intent-heading h2 {
   font-size: 19px;
-  color: #1f2937;
+  font-weight: 600;
+  color: #fff;
 }
 
 .intent-heading p {
@@ -689,15 +652,94 @@ textarea {
   color: #9ca3af;
 }
 
+.btn {
+  border-radius: 999px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  transition: transform 0.15s, box-shadow 0.15s, background 0.15s, border-color 0.15s;
+}
+
+.btn:not(:disabled):hover {
+  filter: none;
+  transform: translateY(-1px);
+}
+
+.btn:not(:disabled):active {
+  transform: translateY(0);
+}
+
+.btn-sm {
+  padding: 7px 16px;
+  font-size: 12.5px;
+}
+
 .btn-outline {
-  border-color: var(--primary);
-  color: var(--primary);
+  border: 1px solid rgba(21, 73, 115, 0.35);
+  color: #154973;
   background: #fff;
+}
+
+.btn-outline:not(:disabled):hover {
+  background: #eaf2f8;
+  border-color: #154973;
+  box-shadow: 0 4px 12px rgba(21, 73, 115, 0.14);
+}
+
+.btn-primary {
+  background: #154973;
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(21, 73, 115, 0.24);
+}
+
+.btn-primary:not(:disabled):hover {
+  background: #1b5c93;
+  box-shadow: 0 10px 22px rgba(21, 73, 115, 0.32);
+}
+
+.btn-plain {
+  background: #fff;
+  color: #154973;
+  border: 1px solid rgba(21, 73, 115, 0.28);
+}
+
+.btn-plain:not(:disabled):hover {
+  background: #eaf2f8;
+  border-color: #154973;
 }
 
 .intent-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 12px;
+}
+
+.intent-actions .btn {
+  min-width: 120px;
+  padding: 10px 26px;
+  font-size: 14px;
+}
+
+.intent-actions .btn-primary {
+  background: #fff;
+  color: #154973;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.18);
+}
+
+.intent-actions .btn-primary:not(:disabled):hover {
+  background: #eaf2f8;
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.24);
+}
+
+.intent-actions .btn-plain {
+  background: transparent;
+  color: #cfe4f5;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.intent-actions .btn-plain:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: #fff;
 }
 
 .toast {
@@ -729,6 +771,11 @@ textarea {
 
   .inline-control {
     flex-direction: column;
+    align-items: stretch;
+  }
+
+  .intent-actions {
+    flex-direction: column-reverse;
     align-items: stretch;
   }
 

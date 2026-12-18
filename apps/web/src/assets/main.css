@@ -2,7 +2,7 @@
   --primary: #2f7bff;
   --primary-dark: #1f63d6;
   --success: #22b573;
-  --bg: #f5f7fa;
+  --bg: #154973;
   --text: #1f2937;
   --header-h: 52px;
 }
@@ -51,22 +51,24 @@ body {
 }
 
 .header-back {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
   border: none;
-  background: rgba(255, 255, 255, 0.9);
-  color: var(--primary-dark);
-  border-radius: 6px;
-  padding: 4px 8px;
-  margin-right: 10px;
-  font-size: 12.5px;
+  background: transparent;
+  color: #fff;
+  border-radius: 50%;
+  margin-right: 6px;
+  padding: 0;
   cursor: pointer;
-  white-space: nowrap;
+  transition: background 0.15s;
 }
 
 .header-back:hover {
-  background: #fff;
+  background: rgba(255, 255, 255, 0.2);
 }
 
 .header-title {

@@ -1,15 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="CNC 五轴铣削加工中心 · 动态插画">
-  <title>CNC 五轴铣削加工中心 · ColorOS 风格动态插画</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="CNC 加工中心 · 动态插画">
+  <title>CNC 加工中心 · ColorOS 风格动态插画</title>
   <defs>
-    <linearGradient id="bg3" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0c1736"/>
-      <stop offset="0.55" stop-color="#11335f"/>
-      <stop offset="1" stop-color="#0e7c86"/>
-    </linearGradient>
-    <radialGradient id="glow3" cx="0.5" cy="0.54" r="0.62">
-      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.34"/>
-      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
-    </radialGradient>
     <linearGradient id="metal3" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#8fa3b8"/>
       <stop offset="0.25" stop-color="#eef5fc"/>
@@ -82,8 +73,7 @@
     @keyframes dotBlink { 0%,100% { opacity: .3 } 40% { opacity: 1 } }
   </style>
 
-  <rect width="800" height="600" rx="44" fill="url(#bg3)"/>
-  <rect class="glow" width="800" height="600" rx="44" fill="url(#glow3)"/>
+  <!-- 背景已设为透明：原深蓝渐变铺底与光晕层均已移除 -->
 
   <!-- 左侧红色护罩（加工仓挡板） -->
   <rect x="64" y="150" width="150" height="300" rx="14" fill="url(#guardRed)" opacity="0.9"/>
@@ -198,12 +188,7 @@
   <circle class="chipC" cx="400" cy="344" r="2.6" fill="#cfe0ee"/>
   <rect class="chipD" x="396" y="342" width="8" height="3.5" rx="1.75" fill="#dfe9f2" transform="rotate(-24 400 344)"/>
 
-  <!-- 标题胶囊 -->
-  <g>
-    <rect x="36" y="36" width="196" height="48" rx="24" fill="#ffffff" opacity="0.12"/>
-    <circle cx="66" cy="60" r="7" fill="#ffb020"/>
-    <text x="84" y="67" fill="#eaf6ff" font-size="22" font-weight="600">五轴铣削</text>
-  </g>
+  <!-- 原「标题胶囊」已整体移除 -->
   <!-- 右上状态指示灯（依次闪烁） -->
   <g fill="#bfe6ff">
     <circle class="dot dot1" cx="728" cy="58" r="5"/>
