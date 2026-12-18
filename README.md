@@ -1,171 +1,621 @@
 # 客户询价系统
 
-前端 Vue 3 + Vue Router + Axios，后端 Cloudflare Workers，数据库 Cloudflare D1（SQLite），缓存 Cloudflare KV，上传文件以分块形式保存在 D1。原 Express + PostgreSQL + Redis 版本保留在 `apps/api`，用于本地或回滚。
+当前生产架构：
 
-## 技术栈
+- 前端：Vue 3 + Vite + Vue Router + Axios，部署在 Cloudflare Pages：`https://inquiry-sys.pages.dev`
+- 后端：Cloudflare Workers，部署地址：`https://inquiry-api.543633378.workers.dev`
+- 数据库：Cloudflare D1（SQLite），数据库名 `inquiry-db`
+- 缓存：Cloudflare KV，命名空间 `CACHE`
+- 文件存储：D1 分块存储，单块 1MB，不使用 R2
+- 旧版 Express + PostgreSQL + Redis 保留在 `apps/api`，仅用于回滚参考，不属于当前主运行链路
 
-- 前端：Vue 3 + Vite + Vue Router 4 + Axios，纯 JavaScript
-- 后端：Cloudflare Workers，纯 JavaScript（ESM）
-- 数据库：Cloudflare D1（SQLite）
-- 缓存：Cloudflare KV（列表缓存，TTL 最少 60 秒）
-- 文件存储：D1 分块（单块 1MB，规避 D1 单行 2MB 限制）
-- 部署：Wrangler
+---
 
-## 目录结构
+## 1. 当前目录结构
 
-```
+```text
 inquiry-system/
-├── docker-compose.yml
 ├── apps/
-│   ├── web/          # Vue 3 前端
+│   ├── web/                       # 当前前端（Vue 3 + Vite）
+│   │   ├── functions/
+│   │   │   └── api/
+│   │   │       └── [[path]].js    # Pages Function：/api/* 代理到 Workers
+│   │   ├── public/
+│   │   │   ├── _routes.json       # Pages Functions 路由配置，必须包含 version: 1
+│   │   │   ├── og-cover.jpg
+│   │   │   └── og-cover-v2.jpg
 │   │   ├── src/
-│   │   │   ├── views/Home.vue          # 首页：上传文件/图片 + 上传记录表格
-│   │   │   ├── views/FileDetail.vue    # 文件详情：表格视图/卡片视图 + 导出 Excel
-│   │   │   ├── router/index.js
-│   │   │   ├── api/request.js
-│   │   │   ├── utils/file.js
-│   │   │   └── assets/main.css
-│   │   ├── nginx/default.conf
-│   │   └── Dockerfile
-│   ├── api/          # 旧版 Express 后端（保留用于本地/回滚）
+│   │   │   ├── api/request.js     # API base 为空字符串，统一走 /api
+│   │   │   ├── views/
+│   │   │   ├── router/
+│   │   │   ├── utils/
+│   │   │   └── assets/
+│   │   ├── index.html             # OG / Twitter / itemprop 分享标签
+│   │   └── vite.config.js         # 本地 /api 代理到 127.0.0.1:8787
+│   ├── api-workers/               # 当前后端（Cloudflare Workers）
+│   │   ├── migrations/
+│   │   │   ├── 0001_init.sql
+│   │   │   └── 0002_file_chunks.sql
 │   │   ├── src/
-│   │   ├── prisma/
-│   │   └── Dockerfile
-│   └── api-workers/  # 当前 Workers 后端
-│       ├── src/
-│       │   ├── worker.js
-│       │   ├── routes/
-│       │   ├── cache.js
-│       │   └── db.js
-│       ├── migrations/0001_init.sql
-│       └── wrangler.toml
+│   │   │   ├── worker.js
+│   │   │   ├── http.js            # CORS / JSON / binary 响应封装
+│   │   │   ├── db.js
+│   │   │   ├── cache.js
+│   │   │   ├── spreadsheet.js
+│   │   │   └── routes/
+│   │   │       ├── inquiries.js
+│   │   │       └── files.js
+│   │   ├── package.json
+│   │   └── wrangler.toml          # D1/KV 绑定与资源 ID
+│   └── api/                       # 旧版 Express 后端，仅回滚参考
+└── README.md
 ```
 
-## 一键启动（推荐）
+根目录没有 `package.json`，不要在仓库根目录执行 `npm install`。
 
-前置：已安装 Docker Desktop 并启动。
+---
+
+## 2. 关键需求与实现决策
+
+### 2.1 前端 API 地址
+
+前端统一使用同域相对路径 `/api`。
+
+`apps/web/src/api/request.js` 中：
+
+```js
+export const API_BASE = ''
+```
+
+所有接口通过：
+
+```js
+apiUrl('/files/...')
+```
+
+生成：
+
+```text
+/api/files/...
+```
+
+原因：
+
+- 本地开发由 Vite 代理到 `http://localhost:8787`
+- 生产环境由 Pages Function 代理到 Workers
+- 避免前端写死 `workers.dev` 域名，减少跨域与缓存问题
+
+不要再把 `workers.dev` 写回 `apps/web/src`。需要检查时使用：
 
 ```bash
-cd inquiry-system
-docker compose up -d --build
+git -C d:/AAA/inquiry-system grep -n "workers.dev" -- apps/web/src
 ```
 
-启动后访问：
+PowerShell 环境可能没有系统 `grep`，优先使用 `git grep`。
 
-- 前端页面：http://localhost:8080
-- 后端健康检查：http://localhost:3000/api/health
+### 2.2 Pages Function 代理
 
-停止：
+文件：
+
+```text
+apps/web/functions/api/[[path]].js
+```
+
+行为：
+
+- 生产环境：`https://inquiry-sys.pages.dev/api/*` → `https://inquiry-api.543633378.workers.dev/api/*`
+- 本地 `wrangler pages dev`：`http://127.0.0.1:5174/api/*` → `http://127.0.0.1:8787/api/*`
+
+本地判断逻辑依赖 hostname 为 `localhost` 或 `127.0.0.1`。
+
+`apps/web/public/_routes.json` 必须是：
+
+```json
+{
+  "version": 1,
+  "include": ["/api/*"],
+  "exclude": []
+}
+```
+
+注意：早期部署曾因缺少 `version: 1` 失败，Wrangler 会报 `Invalid _routes.json file found`。不要删除该字段。
+
+### 2.3 CORS
+
+Workers 已允许跨域，关键文件：
+
+```text
+apps/api-workers/src/http.js
+```
+
+响应头：
+
+```text
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS
+Access-Control-Allow-Headers: Content-Type
+Access-Control-Max-Age: 86400
+```
+
+`OPTIONS` 预检返回 `204`。
+
+### 2.4 文件存储
+
+上传文件保存在 D1 的 `file_chunks` 表中：
+
+- 单块 1MB
+- D1 单行上限约 2MB，不能直接把大文件 BLOB 写入一行
+- 单文件最大 20MB
+- 不使用 R2；当前 Cloudflare 账号未启用 R2
+- 读取 BLOB 时 D1 可能返回数字数组，必须转换回 `Uint8Array`
+- 元数据表为 `uploaded_files`，分块表为 `file_chunks`
+
+不要重新引入 R2 绑定。
+
+### 2.5 OG 与微信分享
+
+`apps/web/index.html` 已包含：
+
+- `og:title`
+- `og:description`
+- `og:image`
+- `og:image:secure_url`
+- `og:type`
+- `og:url`
+- `og:site_name`
+- `twitter:*`
+- `itemprop:*`
+
+封面图：
+
+```text
+https://inquiry-sys.pages.dev/og-cover-v2.jpg
+```
+
+微信按 URL 缓存链接卡片。页面代码更新后，如果旧链接仍显示纯文字：
+
+1. 先分享 `https://inquiry-sys.pages.dev/?v=4` 强制微信重新抓取
+2. 删除旧聊天记录或等待 5–30 分钟
+3. 仍不生效时清理微信缓存并重启微信
+4. 必要时把 `?v=4` 改成 `?v=5` 再部署
+
+这不是代码错误，无法通过服务器端直接清除微信缓存。
+
+---
+
+## 3. 全新克隆仓库后的本地运行
+
+### 3.1 环境要求
+
+已验证环境：
+
+```text
+Node.js v26.14.0
+npm 11.21.3
+```
+
+建议 Node.js 20+。
+
+只需要 Node/npm 和 Wrangler，不需要本地 PostgreSQL、Redis 或 Docker。
+
+### 3.2 安装依赖
 
 ```bash
-docker compose down
+cd d:/AAA/inquiry-system/apps/api-workers
+npm install
+
+cd d:/AAA/inquiry-system/apps/web
+npm install
 ```
 
-停止并删除数据卷（清空数据库）：
+### 3.3 初始化本地 D1
 
 ```bash
-docker compose down -v
+cd d:/AAA/inquiry-system/apps/api-workers
+npm run db:migrate:local
 ```
 
-## 本地开发模式（热更新）
-
-只把数据库和缓存跑在容器里，前后端在本机用 Node 跑。
-
-1. 启动中间件（db 与 redis 已映射到本机 127.0.0.1）：
+该命令执行：
 
 ```bash
-docker compose up -d db redis
-docker compose ps          # 等 db 显示 healthy 再继续
+wrangler d1 migrations apply inquiry-db --local
 ```
 
-2. 后端（终端一）：
+会创建：
+
+```text
+uploaded_files
+file_chunks
+d1_migrations
+```
+
+### 3.4 启动 Workers 后端
+
+终端一：
+
+```bash
+cd d:/AAA/inquiry-system/apps/api-workers
+npm run dev
+```
+
+默认监听：
+
+```text
+http://127.0.0.1:8787
+```
+
+验证：
+
+```bash
+curl http://127.0.0.1:8787/api/health
+```
+
+预期：
+
+```json
+{"status":"ok","time":"..."}
+```
+
+### 3.5 启动前端
+
+终端二：
+
+```bash
+cd d:/AAA/inquiry-system/apps/web
+npm run dev
+```
+
+访问：
+
+```text
+http://localhost:5173
+```
+
+前端 `/api` 会通过 `vite.config.js` 代理到 `http://localhost:8787`。
+
+验证：
+
+```bash
+curl http://127.0.0.1:5173/api/health
+```
+
+### 3.6 可选：本地模拟 Pages Functions
+
+前提：Workers 后端已在 8787 运行。
+
+```bash
+cd d:/AAA/inquiry-system/apps/web
+npm run build
+wrangler pages dev dist --port 5174
+```
+
+验证：
+
+```bash
+curl http://127.0.0.1:5174/api/health
+```
+
+`wrangler pages dev` 可能提示未设置 `compatibility_date`，使用默认日期，不影响本地运行。
+
+### 3.7 旧版 Express 后端
+
+`apps/api` 是旧版回滚代码，需要 PostgreSQL + Redis，不是当前默认运行方式。
+
+如需运行：
 
 ```bash
 cd apps/api
 npm install
-npx prisma migrate dev --name init
+npx prisma migrate dev
 npm run dev
 ```
 
-`apps/api/.env` 已指向 localhost，`npm run dev` 会自动读取，无需再传环境变量。
+并自行配置 `apps/api/.env` 中的数据库连接和 Redis 地址。
 
-3. 前端（终端二）：
+---
+
+## 4. Cloudflare 部署操作
+
+### 4.1 登录
 
 ```bash
-cd apps/web
-npm install
-npm run dev
+npx wrangler login
 ```
 
-访问 http://localhost:5173 。前端统一使用同域相对路径 `/api`：本地开发时由 `vite.config.js` 代理到 8787，生产环境由 Pages Function 代理到 Workers 后端。
+### 4.2 资源
 
-Pages 部署同时包含 `functions/api/[[path]].js`，会把 `https://inquiry-sys.pages.dev/api/*` 代理到 Workers 后端，便于用同域 `/api/health` 做健康检查。使用 `wrangler pages dev` 本地模拟时，该代理会自动指向 `http://127.0.0.1:8787`。
+当前资源已创建并写入 `apps/api-workers/wrangler.toml`：
 
-## Workers 后端本地开发（当前版本）
-
-```bash
-cd apps/api-workers
-npm install
-npm run db:migrate:local
-npm run dev
+```text
+D1 database: inquiry-db
+D1 database_id: d689e865-4689-4204-aef4-be027f3dd081
+KV namespace binding: CACHE
+KV namespace id: d9a5dc32c7dd4edcab41b15249f3aa2f
 ```
 
-Workers 默认监听 8787。浏览器访问 http://localhost:5173 即可联调 Workers + D1 + KV。
-
-## 部署到 Cloudflare
-
-前置：`npx wrangler login` 完成登录。
+如果换新账号，需要重新创建：
 
 ```bash
-cd apps/api-workers
+cd d:/AAA/inquiry-system/apps/api-workers
 
-# 首次部署前创建资源，并把输出中的 ID 回填到 wrangler.toml
 npx wrangler d1 create inquiry-db
 npx wrangler kv namespace create CACHE
+```
 
+把命令输出的 ID 回填到 `wrangler.toml`。
+
+不要创建 R2 bucket。
+
+### 4.3 数据库迁移
+
+本地：
+
+```bash
+npm run db:migrate:local
+```
+
+远程生产：
+
+```bash
 npm run db:migrate:remote
+```
+
+### 4.4 部署 Workers
+
+```bash
+cd d:/AAA/inquiry-system/apps/api-workers
 npm run deploy
 ```
 
-D1 初始化为空表，旧 PostgreSQL 数据需单独导出导入；上传文件按 1MB 分块存入 D1。KV 缓存 TTL 最少 60 秒。
+验证：
 
-## 接口说明
+```bash
+curl https://inquiry-api.543633378.workers.dev/api/health
+```
 
-- `GET  /api/health` 健康检查
-- `POST /api/inquiries` 客户提交询价，body：`{ productName, spec?, quantity?, contact?, remark? }`
-- `GET  /api/inquiries` 查询询价列表（带 KV 缓存，TTL 最少 60 秒）
-- `PATCH /api/inquiries/:id/quote` 后台报价，body：`{ price, quoteNote? }`
+### 4.5 部署 Pages
 
-### 文件上传与详情
+Pages 项目名：
 
-- `POST   /api/files/upload` 上传文件或图片（multipart/form-data，字段名 `file`，单文件 ≤ 20MB）
-  - 上传 Excel / CSV 会自动解析首个工作表（首行为表头），保存为 `columns` / `rows`
-- `GET    /api/files` 上传记录列表（带 KV 缓存，TTL 最少 60 秒）
-- `GET    /api/files/:id` 文件详情（含解析出的 `columns`、`rows`，用于表格/卡片视图）
-- `PUT    /api/files/:id` 保存更新表格数据，body：`{ columns, rows }`，同时重新生成 D1 中的 Excel 文件
-- `GET    /api/files/:id/download` 下载原文件（累计下载次数）
-- `GET    /api/files/:id/raw` 在线预览原文件（图片 / PDF）
-- `GET    /api/files/:id/export` 将解析出的表格数据导出为 Excel
-- `DELETE /api/files/:id` 删除上传记录及 D1 中的文件分块
+```text
+inquiry-sys
+```
 
-### 前端页面
+生产域名：
 
-- `/`：上传文件/图片、上传记录表格，点击文件名或「详情」通过路由进入详情页
-- `/files/:id`：文件详情页
-  - 表格视图：在线 Excel 风格网格（列标 A/B/C、行号、公式栏、区域选中高亮、选中区域计数/求和/平均值状态栏），支持：
-    - 单元格编辑、方向键/Tab/Enter/Home/End/PageUp/PageDown 导航、Shift+点击或拖拽选择区域
-    - 复制/剪切/粘贴（含 TSV 多单元格、可自动扩展行列）、清除内容、撤销/重做（最多 100 步）
-    - 自动求和、向下/向右填充、按当前列升序/降序排序、Ctrl+F 搜索、Ctrl+S 保存
-    - 新增/删除行、新增/删除列，单击表头字段名即可重命名（重命名时自动迁移整列数据）
-  - 卡片视图：每条记录以卡片展示，全部字段值和字段名（含主字段名）均可编辑，也可新增字段
-  - 编辑完成后点击「保存更新文件」更新数据库并重新生成保存的 Excel 文件
-  - 自动本地缓存：默认每 2 分钟自动将当前文件数据缓存到浏览器 localStorage，页面意外关闭后可恢复草稿
-  - 支持关键字搜索、导出 Excel、下载原文件，图片/PDF 支持在线预览
-- `/settings`：系统设置页，可配置自动本地缓存间隔（分钟，默认 2 分钟）以及清空本地缓存草稿
+```text
+https://inquiry-sys.pages.dev
+```
 
-## 说明
+项目已连接 GitHub 仓库 `main` 分支，推送后会自动构建。
 
-- 容器内数据库连接地址用服务名 `db`，本机开发用 `localhost`。
-- 生产环境请修改数据库密码，并通过环境变量注入，不要把真实密码提交到仓库。
-- 数据通过命名卷 pg_data、redis_data 持久化，容器重建不丢数据。
-- 上传的原始文件保存在 `uploads` 目录（容器内为 `/app/uploads`，由命名卷 `uploads_data` 持久化）。
+手动部署：
+
+```bash
+cd d:/AAA/inquiry-system/apps/web
+npm run build
+wrangler pages deploy dist --project-name inquiry-sys
+```
+
+验证：
+
+```bash
+curl https://inquiry-sys.pages.dev/api/health
+curl https://inquiry-sys.pages.dev/og-cover-v2.jpg
+```
+
+---
+
+## 5. GitHub 操作与已知问题
+
+### 5.1 当前仓库信息
+
+```bash
+git -C d:/AAA/inquiry-system remote -v
+```
+
+当前 remote：
+
+```text
+origin https://gh-proxy.com/https://github.com/fionagithub/inquiry-system.git
+```
+
+本地提交身份已设置：
+
+```bash
+git config --local user.name
+git config --local user.email
+```
+
+应输出：
+
+```text
+fionagithub
+543633378@qq.com
+```
+
+提交身份只影响 commit author，不影响登录认证。
+
+### 5.2 HTTPS 推送不能用账号密码
+
+GitHub 已禁止使用账号密码进行 Git HTTPS 操作。账号密码只用于网页登录，不能用于 `git push`。
+
+必须使用以下之一：
+
+1. Git Credential Manager 中保存的 PAT
+2. Personal Access Token（PAT）
+3. SSH Key
+
+当前机器没有配置 SSH Key。
+
+### 5.3 正常推送
+
+```bash
+git -C d:/AAA/inquiry-system status -sb
+git -C d:/AAA/inquiry-system push origin main
+```
+
+如果使用了旧缓存凭据并出现 `403 Permission denied`，强制打开 Git 登录窗口：
+
+```bash
+$env:GCM_INTERACTIVE='always'
+git -C d:/AAA/inquiry-system -c credential.interactive=always push origin main
+```
+
+窗口中输入：
+
+```text
+username: fionagithub
+password: <GitHub PAT>
+```
+
+PAT 权限要求：
+
+- Classic token：勾选 `repo`
+- Fine-grained token：选择仓库 `fionagithub/inquiry-system`，`Contents` 设置为 `Read and write`
+
+不要把 PAT 写入仓库、README、remote URL 或聊天记录。
+
+### 5.4 一次性 PAT 推送（不建议长期使用）
+
+```bash
+git -C d:/AAA/inquiry-system push "https://fionagithub:<PAT>@gh-proxy.com/https://github.com/fionagithub/inquiry-system.git" main:main
+```
+
+注意：
+
+- `<PAT>` 不是账号密码
+- 这种方式不会修改 `origin` 配置
+- 命令可能进入 shell 历史，建议优先使用 Git Credential Manager
+
+### 5.5 验证是否真的推送成功
+
+```bash
+git -C d:/AAA/inquiry-system status -sb
+git -C d:/AAA/inquiry-system log --oneline --decorate -3
+git -C d:/AAA/inquiry-system ls-remote origin refs/heads/main
+```
+
+成功状态应类似：
+
+```text
+## main...origin/main
+```
+
+并且本地 `HEAD` 与 `origin/main` 指向同一个提交。
+
+### 5.6 已发生过的 Git 错误
+
+| 现象 | 原因 | 正确处理 |
+|---|---|---|
+| 本地 ahead 1，但 GitHub 看不到 `apps/api-workers` | 已 commit，但没有 push | 执行 `git push origin main` |
+| `Password authentication is not supported` | 用 GitHub 账号密码推送 HTTPS | 改用 PAT 或 SSH |
+| `403 Permission denied` | PAT 没有 `repo`/`Contents: write` 权限，或凭据缓存错误 | 重新生成正确权限 PAT，强制交互登录 |
+| `db` 分支包含大量 `.wrangler` sqlite/bundle 文件 | 误把本地缓存加入提交 | 不要推送 `db` 分支；保持 `.wrangler/` 在 `.gitignore` 中 |
+| `grep` 命令不存在 | PowerShell 没有 GNU grep | 用 `git grep` 或 `Select-String` |
+
+---
+
+## 6. 已解决的技术问题清单
+
+这些问题在本次改造中出现过，避免二次踩坑：
+
+| 问题 | 原因 | 解决 |
+|---|---|---|
+| `/api/health` 返回 HTML | Pages 没有 `/api` 路由 | 新增 `functions/api/[[path]].js` |
+| Pages Function 本地访问 workers.dev 超时 | 本地模拟仍请求生产域名 | 本地 hostname 为 localhost/127.0.0.1 时改用 8787 |
+| Worker 编译报 `CORS_HEADERS` 未导出 | `http.js` 中常量未 export | 导出 `CORS_HEADERS` |
+| `xlsx` 构建警告 default undefined | 错误使用 default import | 使用 `import * as XLSX from 'xlsx'` |
+| 创建询价返回 `null` | 用了错误字段 `last_insert_rowid` | D1 正确字段是 `last_row_id` |
+| D1 BLOB 读取类型不对 | D1 读取 BLOB 可能返回数字数组 | 用 `Uint8Array.from()` 转换 |
+| R2 无法启用 | 当前 Cloudflare 账号未开通 R2 | 文件改存 D1 分块 |
+| `_routes.json` 部署报错 | 早期格式缺少必要字段 | 当前使用最小 include/exclude；报错时加 `"version": 1` |
+| 微信仍显示纯文字链接 | 微信按 URL 缓存分享卡片 | 用 `?v=N` 新 URL 强制抓取 |
+| CDN 仍返回旧 HTML/旧图片 | CDN 缓存 | URL 加随机参数或版本号 |
+| Wrangler `deployment list` 偶发 fetch failed | Cloudflare API 网络波动 | 用 `curl` 验证线上地址，不直接判定部署失败 |
+
+---
+
+## 7. 接口说明
+
+健康检查：
+
+```text
+GET /api/health
+```
+
+询价：
+
+```text
+POST /api/inquiries
+GET  /api/inquiries
+PATCH /api/inquiries/:id/quote
+```
+
+文件：
+
+```text
+POST   /api/files/upload
+GET    /api/files
+GET    /api/files/:id
+PUT    /api/files/:id
+GET    /api/files/:id/download
+GET    /api/files/:id/raw
+GET    /api/files/:id/export
+DELETE /api/files/:id
+```
+
+上传字段名为 `file`，单文件最大 20MB。Excel/CSV 会解析首个工作表并保存到 `columns` / `rows`。
+
+---
+
+## 8. 前端页面
+
+- `/`：上传文件/图片、询价记录列表、快速下载和自动回复文本
+- `/files/:id`：文件详情，支持 Excel 风格表格编辑、卡片视图、本地草稿、导出、下载、预览
+- `/settings`：自动本地缓存间隔设置和草稿清理
+
+---
+
+## 9. 提交信息规范
+
+提交信息应让后来者能看出“为什么改”，而不是只写“update”。
+
+推荐格式：
+
+```text
+type: 简短说明
+
+- 关键需求/问题
+- 采取的方案
+- 影响范围
+```
+
+示例：
+
+```bash
+git commit -m "fix: use local API origin in Pages dev" -m "Pages Function previously always proxied to workers.dev, which timed out locally. Use 127.0.0.1:8787 when hostname is localhost/127.0.0.1; production remains unchanged."
+```
+
+本轮关键提交：
+
+```text
+b6cfb36 fix: use local API origin in Pages dev
+39a0b89 fix: strengthen share metadata for WeChat
+e81619b fix: version og:image url
+8cb6004 feat: add Open Graph metadata and cover image
+a81d428 feat: use relative /api base in web client
+2ccf68f feat: proxy Pages /api routes to Workers
+8410925 chore: remove temporary Cloudflare subdomain file
+e38b1d4 Cloudflare 当前可用的部署方案（Pages、Workers、Containers、D1/Hyperdrive 的最新状态）
+```
+
+---
+
+## 10. 数据说明
+
+- 旧 PostgreSQL 数据没有自动迁移到 D1
+- 当前 D1 是生产数据库
+- 本地 D1 状态位于 `apps/api-workers/.wrangler/`，已加入 `.gitignore`
+- 上传文件二进制保存在 `file_chunks`，不要提交 `.wrangler` 下的 sqlite 文件
+- 生产环境请妥善保管 Cloudflare API Token、GitHub PAT，不要提交到仓库
