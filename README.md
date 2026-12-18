@@ -18,12 +18,15 @@ inquiry-system/
 ├── apps/
 │   ├── web/                       # 当前前端（Vue 3 + Vite）
 │   │   ├── functions/
+│   │   │   ├── index.js           # 根路径重定向到 ?v=5，绕过微信分享缓存
 │   │   │   └── api/
 │   │   │       └── [[path]].js    # Pages Function：/api/* 代理到 Workers
 │   │   ├── public/
 │   │   │   ├── _routes.json       # Pages Functions 路由配置，必须包含 version: 1
+│   │   │   ├── _headers           # 首页禁用 CDN 缓存
 │   │   │   ├── og-cover.jpg
-│   │   │   └── og-cover-v2.jpg
+│   │   │   ├── og-cover-v2.jpg
+│   │   │   └── og-cover-v3.jpg
 │   │   ├── src/
 │   │   │   ├── api/request.js     # API base 为空字符串，统一走 /api
 │   │   │   ├── views/
@@ -108,12 +111,18 @@ apps/web/functions/api/[[path]].js
 
 本地判断逻辑依赖 hostname 为 `localhost` 或 `127.0.0.1`。
 
+`apps/web/functions/index.js` 负责裸域名分享缓存绕过：
+
+- 生产环境访问 `/`（没有 `?v=` 参数）时，302 跳转到 `/?v=5`
+- 带 `?v=` 参数时直接返回静态页面
+- 本地 `wrangler pages dev` 不跳转，避免影响本地调试
+
 `apps/web/public/_routes.json` 必须是：
 
 ```json
 {
   "version": 1,
-  "include": ["/api/*"],
+  "include": ["/", "/api/*"],
   "exclude": []
 }
 ```
@@ -169,17 +178,25 @@ Access-Control-Max-Age: 86400
 封面图：
 
 ```text
-https://inquiry-sys.pages.dev/og-cover-v2.jpg
+https://inquiry-sys.pages.dev/og-cover-v3.jpg
 ```
 
-微信按 URL 缓存链接卡片。页面代码更新后，如果旧链接仍显示纯文字：
+微信按 URL 缓存链接卡片，清理微信 App 缓存不能清除微信服务器侧的抓取缓存。
 
-1. 先分享 `https://inquiry-sys.pages.dev/?v=4` 强制微信重新抓取
-2. 删除旧聊天记录或等待 5–30 分钟
-3. 仍不生效时清理微信缓存并重启微信
-4. 必要时把 `?v=4` 改成 `?v=5` 再部署
+当前自动处理方案：
 
-这不是代码错误，无法通过服务器端直接清除微信缓存。
+- 生产环境访问裸域名 `https://inquiry-sys.pages.dev/` 时，`functions/index.js` 会 302 跳转到 `https://inquiry-sys.pages.dev/?v=5`
+- `og:url` 已改为 `https://inquiry-sys.pages.dev/?v=5`
+- 封面图换成新的 `og-cover-v3.jpg`
+- `public/_headers` 让首页不缓存 CDN 内容
+
+如果仍显示纯文字：
+
+1. 重新发送 `https://inquiry-sys.pages.dev/?v=5`，不要复制旧的聊天记录
+2. 删除旧链接消息后重新发送
+3. 若需要再次升级，把 `SHARE_VERSION` 改成 `6`，同时把 `og:url` 改成 `?v=6`，并生成 `og-cover-v4.jpg`，重新部署
+
+不要再依赖清理微信 App 缓存来刷新服务器侧抓取结果。
 
 ---
 
@@ -401,7 +418,7 @@ wrangler pages deploy dist --project-name inquiry-sys
 
 ```bash
 curl https://inquiry-sys.pages.dev/api/health
-curl https://inquiry-sys.pages.dev/og-cover-v2.jpg
+curl https://inquiry-sys.pages.dev/og-cover-v3.jpg
 ```
 
 ---
@@ -529,9 +546,9 @@ git -C d:/AAA/inquiry-system ls-remote origin refs/heads/main
 | 创建询价返回 `null` | 用了错误字段 `last_insert_rowid` | D1 正确字段是 `last_row_id` |
 | D1 BLOB 读取类型不对 | D1 读取 BLOB 可能返回数字数组 | 用 `Uint8Array.from()` 转换 |
 | R2 无法启用 | 当前 Cloudflare 账号未开通 R2 | 文件改存 D1 分块 |
-| `_routes.json` 部署报错 | 早期格式缺少必要字段 | 当前使用最小 include/exclude；报错时加 `"version": 1` |
-| 微信仍显示纯文字链接 | 微信按 URL 缓存分享卡片 | 用 `?v=N` 新 URL 强制抓取 |
-| CDN 仍返回旧 HTML/旧图片 | CDN 缓存 | URL 加随机参数或版本号 |
+| `_routes.json` 部署报错 | 早期格式缺少 `version: 1` 或没有包含新路由 | 保留 `"version": 1`，include 包含 `/` 和 `/api/*` |
+| 微信清缓存后仍显示纯文字 | 微信服务器按 URL 缓存，App 清缓存无效 | 裸域名 302 到 `?v=5`，并换用 `og-cover-v3.jpg` |
+| CDN 仍返回旧 HTML/旧图片 | CDN 缓存 | 首页 `_headers` 禁用缓存，图片/分享 URL 用版本号 |
 | Wrangler `deployment list` 偶发 fetch failed | Cloudflare API 网络波动 | 用 `curl` 验证线上地址，不直接判定部署失败 |
 
 ---
