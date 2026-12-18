@@ -99,6 +99,8 @@ npm run dev
 
 访问 http://localhost:5173 。生产构建默认调用 `https://inquiry-api.543633378.workers.dev/api`，可通过 `VITE_API_ORIGIN` 覆盖后端域名；本地开发时 `/api` 仍由 `vite.config.js` 代理到 8787 端口。
 
+Pages 部署同时包含 `functions/api/[[path]].js`，会把 `https://inquiry-sys.pages.dev/api/*` 代理到 Workers 后端，便于用同域 `/api/health` 做健康检查。
+
 ## Workers 后端本地开发（当前版本）
 
 ```bash
