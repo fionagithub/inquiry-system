@@ -46,6 +46,7 @@ export async function handleFiles(request, env, path) {
   if (segments.length === 3) {
     if (request.method === 'GET') return getFileDetail(env, id)
     if (request.method === 'PUT') return updateFile(request, env, id)
+    if (request.method === 'PATCH') return renameFile(request, env, id)
     if (request.method === 'DELETE') return deleteFile(env, id)
   }
   if (segments.length === 4 && request.method === 'GET') {
@@ -431,6 +432,22 @@ async function updateFile(request, env, id) {
     )
     .run()
 
+  await cacheDelete(env, CACHE_KEYS.files)
+  return json(serializeFile(await findFile(env, id), await getIntent(env, id)))
+}
+
+async function renameFile(request, env, id) {
+  const row = await findFile(env, id)
+  if (!row) throw new HttpError('文件不存在', 404)
+
+  const body = await readJson(request)
+  const name = normalizeOriginalName(body?.name ?? body?.originalName)
+  if (!name) throw new HttpError('文件名不能为空', 400)
+  if (name.length > 255) throw new HttpError('文件名不能超过 255 个字符', 400)
+
+  await env.DB.prepare('UPDATE uploaded_files SET original_name = ? WHERE id = ?')
+    .bind(name, id)
+    .run()
   await cacheDelete(env, CACHE_KEYS.files)
   return json(serializeFile(await findFile(env, id), await getIntent(env, id)))
 }

@@ -50,6 +50,25 @@ body {
   padding: 0 16px;
 }
 
+.header-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: none;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--primary-dark);
+  border-radius: 6px;
+  padding: 4px 8px;
+  margin-right: 10px;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.header-back:hover {
+  background: #fff;
+}
+
 .header-title {
   font-size: 17px;
   font-weight: 600;

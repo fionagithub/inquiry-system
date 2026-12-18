@@ -1,42 +1,22 @@
 <template>
   <section class="detail-page">
-    <!-- 顶部信息 -->
-    <div class="detail-topbar">
-      <div class="topbar-row">
-        <button class="back-btn" @click="goHome">
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path
-              d="M15 5l-7 7 7 7"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-          返回列表
-        </button>
-        <div class="topbar-actions">
-          <span v-if="file && hasTable && isDirty" class="dirty-tag">● 有未保存修改</span>
-          <button class="btn btn-plain" type="button" @click="goSettings">系统设置</button>
-          <button
-            v-if="file && hasTable"
-            class="btn btn-primary"
-            type="button"
-            :disabled="saving || loading"
-            @click="saveFile"
-          >
-            {{ saving ? '保存中...' : '保存更新文件' }}
-          </button>
-        </div>
-      </div>
-
-      <div v-if="file" class="detail-heading">
+    <!-- 文件信息卡片：文件名可编辑 -->
+    <div v-if="file" class="panel file-head-card">
+      <div class="file-head-main">
         <span class="file-icon heading-icon" :class="`type-${file.category}`">
           {{ categoryIcon(file.category) }}
         </span>
         <div class="heading-text">
-          <h2>{{ file.originalName }}</h2>
+          <div class="file-name-row">
+            <input
+              v-model="fileName"
+              class="file-name-input"
+              type="text"
+              aria-label="文件名"
+              @keydown.enter.prevent="saveFile"
+            />
+            <span v-if="hasTable && isDirty" class="dirty-tag">● 有未保存修改</span>
+          </div>
           <div class="meta-row">
             <span class="meta-chip">{{ categoryLabel(file.category) }}</span>
             <span class="meta-chip">{{ formatSize(file.size) }}</span>
@@ -45,6 +25,14 @@
           </div>
         </div>
       </div>
+      <button
+        class="btn btn-primary save-head-btn"
+        type="button"
+        :disabled="saving || loading"
+        @click="saveFile"
+      >
+        {{ saving ? '保存中...' : '保存' }}
+      </button>
     </div>
 
     <div v-if="file?.intent" class="panel intent-panel">
@@ -107,25 +95,6 @@
 
       <!-- Excel / CSV 表格数据 -->
       <template v-else-if="hasTable">
-        <div class="panel toolbar-panel">
-          <div class="segmented">
-            <button
-              class="seg-btn"
-              type="button"
-              :class="{ active: viewMode === 'table' }"
-              @click="viewMode = 'table'"
-            >
-              表格视图
-            </button>
-            <button
-              class="seg-btn"
-              type="button"
-              :class="{ active: viewMode === 'card' }"
-              @click="viewMode = 'card'"
-            >
-              卡片视图
-            </button>
-          </div>
 
           <div class="toolbar-right">
             <div class="search-box">
@@ -149,10 +118,25 @@
               <input ref="searchRef" v-model="keyword" type="text" placeholder="搜索关键字..." />
               <button v-if="keyword" class="clear-btn" type="button" @click="keyword = ''">×</button>
             </div>
-            <button class="btn btn-success" type="button" :disabled="exporting" @click="exportExcel">
-              {{ exporting ? '导出中...' : '导出Excel表' }}
+        <div class="panel toolbar-panel">
+          <div class="segmented">
+            <button
+              class="seg-btn"
+              type="button"
+              :class="{ active: viewMode === 'table' }"
+              @click="viewMode = 'table'"
+            >
+              表格视图
             </button>
-            <button class="btn btn-plain" type="button" @click="downloadFile">下载原文件</button>
+            <button
+              class="seg-btn"
+              type="button"
+              :class="{ active: viewMode === 'card' }"
+              @click="viewMode = 'card'"
+            >
+              卡片视图
+            </button>
+          </div>
           </div>
         </div>
 
@@ -500,6 +484,7 @@ const router = useRouter()
 const loading = ref(true)
 const error = ref('')
 const file = ref(null)
+const fileName = ref('')
 const columns = ref([])
 const rows = ref([])
 const baselineSnapshot = ref('')
@@ -1536,6 +1521,7 @@ async function loadDetail() {
     const cols = Array.isArray(data.columns) ? data.columns : []
     const rs = Array.isArray(data.rows) ? data.rows : []
     file.value = { ...data, columns: cols, rows: rs }
+    fileName.value = data.originalName || ''
     columns.value = cloneData(cols)
     rows.value = cloneData(rs)
     baselineSnapshot.value = makeSnapshot(columns.value, rows.value)
@@ -1556,6 +1542,7 @@ async function loadDetail() {
     if (hasTable.value) startAutoSave()
   } catch (err) {
     file.value = null
+    fileName.value = ''
     columns.value = []
     rows.value = []
     baselineSnapshot.value = ''
@@ -1567,26 +1554,39 @@ async function loadDetail() {
 
 async function saveFile() {
   if (!file.value || saving.value) return
-  if (!hasTable.value) {
-    showToast('当前文件没有可保存的表格数据')
+  const nameChanged = fileName.value.trim() && fileName.value.trim() !== file.value.originalName
+  if (!nameChanged && !hasTable.value) {
+    showToast('文件名未修改，且当前文件没有可保存的表格数据')
     return
   }
+  if (!nameChanged && !isDirty.value) {
+    showToast('没有需要保存的修改')
+    return
+  }
+
   saving.value = true
   try {
-    const updated = await request.put(`/files/${file.value.id}`, {
-      columns: columns.value,
-      rows: rows.value,
-    })
-    const cols = Array.isArray(updated.columns) ? updated.columns : columns.value
-    const rs = Array.isArray(updated.rows) ? updated.rows : rows.value
-    file.value = { ...file.value, ...updated, columns: cols, rows: rs }
-    columns.value = cloneData(cols)
-    rows.value = cloneData(rs)
-    baselineSnapshot.value = makeSnapshot(columns.value, rows.value)
-    resetEditorState()
-    draftPrompt.value = null
-    removeDraft(file.value.id)
-    lastAutoSaveAt.value = null
+    let updated = null
+    if (nameChanged) {
+      updated = await request.patch(`/files/${file.value.id}`, { name: fileName.value.trim() })
+      fileName.value = updated.originalName || fileName.value.trim()
+    }
+    if (hasTable.value && isDirty.value) {
+      updated = await request.put(`/files/${file.value.id}`, {
+        columns: columns.value,
+        rows: rows.value,
+      })
+      const cols = Array.isArray(updated.columns) ? updated.columns : columns.value
+      const rs = Array.isArray(updated.rows) ? updated.rows : rows.value
+      columns.value = cloneData(cols)
+      rows.value = cloneData(rs)
+      baselineSnapshot.value = makeSnapshot(columns.value, rows.value)
+      resetEditorState()
+      draftPrompt.value = null
+      removeDraft(file.value.id)
+      lastAutoSaveAt.value = null
+    }
+    if (updated) file.value = { ...file.value, ...updated }
     showToast('文件已保存更新')
   } catch (err) {
     showToast(err?.response?.data?.message || '保存失败，请稍后重试')
@@ -1690,30 +1690,57 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
-.detail-topbar {
-  background: #fff;
-  border-radius: 12px;
-  padding: 14px 18px;
-  box-shadow: 0 2px 10px rgba(15, 45, 90, 0.06);
+.file-head-card {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.topbar-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 14px;
+  padding: 18px;
 }
 
-.topbar-actions {
-  margin-left: auto;
+.file-head-main {
   display: flex;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.file-name-row {
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.file-name-input {
+  width: auto;
+  min-width: 140px;
+  max-width: 100%;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  padding: 2px 6px;
+  margin-left: -6px;
+  font-size: 19px;
+  font-weight: 600;
+  color: #1f2937;
+  outline: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.file-name-input:hover {
+  border-color: #d5e2f5;
+  background: #fff;
+}
+
+.file-name-input:focus {
+  border-color: var(--primary);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(47, 123, 255, 0.12);
+}
+
+.save-head-btn {
+  flex-shrink: 0;
 }
 
 .dirty-tag {
@@ -1731,47 +1758,18 @@ onUnmounted(() => {
   font-size: 13px;
 }
 
-.back-btn {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: none;
-  background: #f2f6fc;
-  color: var(--primary);
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.back-btn:hover {
-  background: #e4efff;
-}
-
-.detail-heading {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
 .heading-icon {
-  width: 48px;
-  height: 48px;
-  font-size: 22px;
-  border-radius: 10px;
+  width: 52px;
+  height: 52px;
+  font-size: 24px;
+  border-radius: 12px;
 }
 
 .heading-text {
   min-width: 0;
-}
-
-.heading-text h2 {
-  font-size: 19px;
-  font-weight: 600;
-  color: #1f2937;
-  word-break: break-all;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .meta-row {
@@ -2598,13 +2596,14 @@ onUnmounted(() => {
 }
 
 @media (max-width: 720px) {
-  .detail-topbar {
-    padding: 12px 14px;
+  .file-head-card {
+    padding: 14px;
+    flex-wrap: wrap;
   }
-  .heading-text h2 {
+  .file-name-input {
     font-size: 16px;
   }
-  .topbar-actions {
+  .save-head-btn {
     width: 100%;
   }
   .toolbar-panel {

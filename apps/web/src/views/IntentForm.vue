@@ -207,8 +207,8 @@
     </div>
 
     <div class="intent-actions">
-      <button class="btn btn-plain" type="button" @click="skip">跳过，直接上传文件</button>
-      <button class="btn btn-success" type="button" @click="save">保存</button>
+      <button class="btn btn-plain" type="button" @click="skip">跳过</button>
+      <button class="btn btn-primary" type="button" @click="save">保存</button>
        
     </div>
 
@@ -232,8 +232,6 @@ const expandedCards = ref(new Set())
 const cardEls = []
 let toastTimer = null
 let cardObserver = null
-
-const QQ_MAP_KEY = '3PLBZ-CDXEL-PORPT-EWIFZ-4HCS3-JNF6Q'
 
 const locating = ref(false)
 
@@ -277,7 +275,7 @@ function save() {
   showToast(persist() ? '已保存到本机' : '保存失败，请检查浏览器本地存储权限')
 }
 
-/* WGS-84 → GCJ-02：腾讯地图要求 GCJ-02，浏览器定位返回 WGS-84 */
+/* WGS-84 → GCJ-02：仅用于高德地图打开链接，浏览器定位返回 WGS-84 */
 const PI = Math.PI
 const EARTH_A = 6378245.0
 const EARTH_EE = 0.00669342162296594323
@@ -315,66 +313,40 @@ function wgs84ToGcj02(lng, lat) {
   return [lng + dLng, lat + dLat]
 }
 
-function jsonp(url, timeout = 12000) {
-  return new Promise((resolve, reject) => {
-    const cb = 'cb_' + Math.random().toString(36).slice(2)
-    const script = document.createElement('script')
-    const timer = setTimeout(() => {
-      cleanup()
-      reject(new Error('请求超时'))
-    }, timeout)
-
-    function cleanup() {
-      clearTimeout(timer)
-      script.remove()
-      delete window[cb]
-    }
-
-    window[cb] = (data) => {
-      cleanup()
-      resolve(data)
-    }
-    script.onerror = () => {
-      cleanup()
-      reject(new Error('请求失败'))
-    }
-    script.src = `${url}&callback=${cb}`
-    document.body.appendChild(script)
-  })
+function composeAddress(data) {
+  if (!data) return ''
+  const parts = [data.principalSubdivision, data.city, data.locality, data.streetName]
+    .map((item) => (typeof item === 'string' ? item.trim() : ''))
+    .filter(Boolean)
+  const unique = parts.filter((item, index) => parts.indexOf(item) === index)
+  return unique.join(' ') || data.localityInfo?.informative?.[0]?.name || ''
 }
 
-async function applyCoords(latitude, longitude, source = '定位', fromWgs84 = true) {
-  const originalLat = Number(latitude)
-  const originalLng = Number(longitude)
-  if (!Number.isFinite(originalLat) || !Number.isFinite(originalLng)) {
+async function applyCoords(latitude, longitude, source = '定位') {
+  const lat = Number(latitude)
+  const lng = Number(longitude)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
     locating.value = false
     showToast('定位数据无效，请手动填写地址')
     return
   }
-
-  const [lng, lat] = fromWgs84
-    ? wgs84ToGcj02(originalLng, originalLat)
-    : [originalLng, originalLat]
 
   form.locationCoords = `${lat.toFixed(6)}, ${lng.toFixed(6)}`
   form.locationAddress = '正在获取地址...'
   showToast(`${source}成功，正在获取地址`)
 
   try {
-    const data = await jsonp(
-      `https://apis.map.qq.com/ws/geocoder/v1/?location=${lat},${lng}&key=${QQ_MAP_KEY}&output=jsonp`
+    const response = await fetch(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=zh`,
+      { signal: AbortSignal.timeout?.(12000) }
     )
-    if (data?.status === 0 && data.result?.address) {
-      const address = data.result.address
-      form.locationAddress = address
-      if (!form.pickupAddress) form.pickupAddress = address
-      showToast('地址已获取')
-    } else {
-      form.locationAddress = '地址获取失败，请手动填写地址'
-      showToast(data?.message ? `地址获取失败：${data.message}` : '地址获取失败，请手动填写地址')
-    }
+    const data = await response.json()
+    const address = composeAddress(data)
+    form.locationAddress = address || '地址解析失败，请手动填写地址'
+    if (!form.pickupAddress && address) form.pickupAddress = address
+    showToast(address ? '地址已获取' : '地址解析失败，请手动填写地址')
   } catch {
-    form.locationAddress = '地址获取失败，请手动填写地址'
+    form.locationAddress = '地址解析失败，请手动填写地址'
     showToast('地址请求失败，请手动填写地址')
   } finally {
     locating.value = false
@@ -410,8 +382,8 @@ function getLocation() {
 
   if (window.wx?.getLocation) {
     window.wx.getLocation({
-      type: 'gcj02',
-      success: (res) => applyCoords(res.latitude, res.longitude, '微信地图定位', false),
+      type: 'wgs84',
+      success: (res) => applyCoords(res.latitude, res.longitude, '微信定位'),
       fail: fallbackGeolocation,
     })
     return
@@ -421,9 +393,11 @@ function getLocation() {
 
 function openMap() {
   if (!form.locationCoords) return
-  const [latitude, longitude] = form.locationCoords.split(',')
+  const [latitude, longitude] = form.locationCoords.split(',').map(Number)
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return
+  const [gcjLng, gcjLat] = wgs84ToGcj02(longitude, latitude)
   window.open(
-    `https://uri.amap.com/marker?position=${Number(longitude)},${Number(latitude)}&name=取货位置`,
+    `https://uri.amap.com/marker?position=${gcjLng},${gcjLat}&name=取货位置`,
     '_blank',
     'noopener'
   )
