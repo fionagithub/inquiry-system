@@ -1,8 +1,11 @@
-const API_ORIGIN = 'https://inquiry-api.543633378.workers.dev'
+const PROD_API_ORIGIN = 'https://inquiry-api.543633378.workers.dev'
+const LOCAL_API_ORIGIN = 'http://127.0.0.1:8787'
 
 export const onRequest = async ({ request }) => {
   const url = new URL(request.url)
-  const target = `${API_ORIGIN}${url.pathname}${url.search}`
+  const isLocal = ['localhost', '127.0.0.1'].includes(url.hostname)
+  const apiOrigin = isLocal ? LOCAL_API_ORIGIN : PROD_API_ORIGIN
+  const target = `${apiOrigin}${url.pathname}${url.search}`
 
   const headers = new Headers(request.headers)
   headers.delete('host')

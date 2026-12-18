@@ -99,7 +99,7 @@ npm run dev
 
 访问 http://localhost:5173 。前端统一使用同域相对路径 `/api`：本地开发时由 `vite.config.js` 代理到 8787，生产环境由 Pages Function 代理到 Workers 后端。
 
-Pages 部署同时包含 `functions/api/[[path]].js`，会把 `https://inquiry-sys.pages.dev/api/*` 代理到 Workers 后端，便于用同域 `/api/health` 做健康检查。
+Pages 部署同时包含 `functions/api/[[path]].js`，会把 `https://inquiry-sys.pages.dev/api/*` 代理到 Workers 后端，便于用同域 `/api/health` 做健康检查。使用 `wrangler pages dev` 本地模拟时，该代理会自动指向 `http://127.0.0.1:8787`。
 
 ## Workers 后端本地开发（当前版本）
 
