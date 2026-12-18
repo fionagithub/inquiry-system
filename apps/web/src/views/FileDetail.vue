@@ -204,6 +204,7 @@ function destroySpreadsheet() {
 function initSpreadsheet() {
   destroySpreadsheet()
   if (!hasTable.value || !spreadsheetRef.value) return
+  try {
   spreadsheet = new Spreadsheet(spreadsheetRef.value, {
     mode: 'edit',
     showToolbar: true,
@@ -220,6 +221,10 @@ function initSpreadsheet() {
   spreadsheet.change(() => {
     dirty.value = true
   })
+  } catch (err) {
+    console.error('[FileDetail] spreadsheet init failed', err)
+    showToast('在线表格加载失败：' + (err?.message || '未知错误'))
+  }
 }
 
 function syncFromSpreadsheet() {
@@ -243,8 +248,6 @@ async function loadDetail() {
     fileName.value = data.originalName || ''
     columns.value = cols
     rows.value = rs
-    await nextTick()
-    initSpreadsheet()
   } catch (err) {
     file.value = null
     fileName.value = ''
@@ -254,6 +257,8 @@ async function loadDetail() {
   } finally {
     loading.value = false
   }
+  await nextTick()
+  initSpreadsheet()
 }
 
 function stopAutoSave() {}
@@ -471,6 +476,7 @@ onBeforeUnmount(() => {
 
 .spreadsheet-host {
   width: 100%;
+  min-height: 560px;
   overflow: hidden;
 }
 

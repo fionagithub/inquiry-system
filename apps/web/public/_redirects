@@ -1,5 +1,5 @@
 /files/*  /index.html  200
-/intent   /index.html  200
-/upload   /index.html  200
-/settings /index.html  200
-/home     /upload      301
+/intent/*  /index.html  200
+/upload/*  /index.html  200
+/settings/*  /index.html  200
+/home     /upload/      301
