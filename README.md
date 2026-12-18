@@ -24,6 +24,11 @@ inquiry-system/
 │   │   ├── public/
 │   │   │   ├── _routes.json       # Pages Functions 路由配置，必须包含 version: 1
 │   │   │   ├── _headers           # 首页禁用 CDN 缓存
+│   │   │   ├── manifest.json      # PWA/添加到主屏幕配置
+│   │   │   ├── favicon.ico / favicon-16x16.png / favicon-32x32.png
+│   │   │   ├── apple-touch-icon.png
+│   │   │   ├── icon-*.png / icon-maskable-*.png
+│   │   │   ├── share-cover.jpg    # 当前微信/Twitter 分享封面
 │   │   │   ├── og-cover.jpg
 │   │   │   ├── og-cover-v2.jpg
 │   │   │   └── og-cover-v3.jpg
@@ -175,10 +180,26 @@ Access-Control-Max-Age: 86400
 - `twitter:*`
 - `itemprop:*`
 
-封面图：
+当前分享封面：
 
 ```text
-https://inquiry-sys.pages.dev/og-cover-v3.jpg
+https://inquiry-sys.pages.dev/share-cover.jpg
+```
+
+尺寸为 512×512，`og:image:width`、`og:image:height` 已同步。
+
+同时提供 PWA/主屏幕图标：
+
+```text
+/manifest.json
+/favicon.ico
+/favicon-16x16.png
+/favicon-32x32.png
+/apple-touch-icon.png
+/icon-192.png
+/icon-512.png
+/icon-maskable-192.png
+/icon-maskable-512.png
 ```
 
 微信按 URL 缓存链接卡片，清理微信 App 缓存不能清除微信服务器侧的抓取缓存。
@@ -187,14 +208,14 @@ https://inquiry-sys.pages.dev/og-cover-v3.jpg
 
 - 生产环境访问裸域名 `https://inquiry-sys.pages.dev/` 时，`functions/index.js` 会 302 跳转到 `https://inquiry-sys.pages.dev/?v=5`
 - `og:url` 已改为 `https://inquiry-sys.pages.dev/?v=5`
-- 封面图换成新的 `og-cover-v3.jpg`
+- 分享封面使用 `share-cover.jpg`
 - `public/_headers` 让首页不缓存 CDN 内容
 
 如果仍显示纯文字：
 
 1. 重新发送 `https://inquiry-sys.pages.dev/?v=5`，不要复制旧的聊天记录
 2. 删除旧链接消息后重新发送
-3. 若需要再次升级，把 `SHARE_VERSION` 改成 `6`，同时把 `og:url` 改成 `?v=6`，并生成 `og-cover-v4.jpg`，重新部署
+3. 若需要再次升级，把 `SHARE_VERSION` 改成 `6`，同时把 `og:url` 改成 `?v=6`，并生成新的 `share-cover-v2.jpg`，重新部署
 
 不要再依赖清理微信 App 缓存来刷新服务器侧抓取结果。
 
@@ -295,6 +316,22 @@ http://localhost:5173
 ```bash
 curl http://127.0.0.1:5173/api/health
 ```
+
+如需本地预览生产构建：
+
+```bash
+cd d:/AAA/inquiry-system/apps/web
+npm run build
+npm run preview
+```
+
+访问：
+
+```text
+http://localhost:4173
+```
+
+`vite.config.js` 同时为 `server` 和 `preview` 配置了 `/api` 代理，两者都指向 `http://localhost:8787`。
 
 ### 3.6 可选：本地模拟 Pages Functions
 
@@ -418,7 +455,8 @@ wrangler pages deploy dist --project-name inquiry-sys
 
 ```bash
 curl https://inquiry-sys.pages.dev/api/health
-curl https://inquiry-sys.pages.dev/og-cover-v3.jpg
+curl https://inquiry-sys.pages.dev/share-cover.jpg
+curl https://inquiry-sys.pages.dev/manifest.json
 ```
 
 ---
@@ -547,7 +585,7 @@ git -C d:/AAA/inquiry-system ls-remote origin refs/heads/main
 | D1 BLOB 读取类型不对 | D1 读取 BLOB 可能返回数字数组 | 用 `Uint8Array.from()` 转换 |
 | R2 无法启用 | 当前 Cloudflare 账号未开通 R2 | 文件改存 D1 分块 |
 | `_routes.json` 部署报错 | 早期格式缺少 `version: 1` 或没有包含新路由 | 保留 `"version": 1`，include 包含 `/` 和 `/api/*` |
-| 微信清缓存后仍显示纯文字 | 微信服务器按 URL 缓存，App 清缓存无效 | 裸域名 302 到 `?v=5`，并换用 `og-cover-v3.jpg` |
+| 微信清缓存后仍显示纯文字 | 微信服务器按 URL 缓存，App 清缓存无效 | 裸域名 302 到 `?v=5`，并使用 `share-cover.jpg` |
 | CDN 仍返回旧 HTML/旧图片 | CDN 缓存 | 首页 `_headers` 禁用缓存，图片/分享 URL 用版本号 |
 | Wrangler `deployment list` 偶发 fetch failed | Cloudflare API 网络波动 | 用 `curl` 验证线上地址，不直接判定部署失败 |
 
