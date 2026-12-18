@@ -1,41 +1,21 @@
 <template>
   <section class="guide-page">
     <div class="guide-head">
-      <span class="eyebrow">CNC 加工询价</span>
-      <h1>请选择开始方式</h1>
-      <p>可以先填写加工意向，也可以点击卡片右上角的「跳过」直接上传文件。</p>
+      <h1>CNC 加工</h1>
     </div>
 
     <div class="guide-cards">
       <article class="guide-card">
-        <span class="card-badge">A</span>
         <button type="button" class="skip-link" @click="goUpload">跳过</button>
 
         <div class="illustration">
-          <svg viewBox="0 0 220 150" role="img" aria-label="填写意向表示意图">
-            <ellipse cx="110" cy="132" rx="74" ry="9" fill="#e6f0ff" />
-            <rect x="46" y="28" width="112" height="82" rx="8" fill="#fff" stroke="#cfe0ff" stroke-width="2" />
-            <rect x="58" y="42" width="50" height="8" rx="4" fill="#d8e8ff" />
-            <rect x="58" y="60" width="84" height="7" rx="3.5" fill="#e8f0fc" />
-            <rect x="58" y="76" width="70" height="7" rx="3.5" fill="#e8f0fc" />
-            <rect x="58" y="92" width="38" height="7" rx="3.5" fill="#9fc0ff" />
-            <circle cx="160" cy="50" r="13" fill="#dff4e8" />
-            <path d="M154 50l4 4 8-9" fill="none" stroke="#2f9e5f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-            <rect x="150" y="76" width="34" height="18" rx="4" fill="#2f7bff" opacity="0.85" />
-            <rect x="156" y="82" width="22" height="5" rx="2.5" fill="#fff" opacity="0.9" />
-            <circle cx="72" cy="124" r="4" fill="#8fb8ff" />
-            <circle cx="86" cy="128" r="3" fill="#b9d2ff" />
-            <circle cx="148" cy="126" r="3.5" fill="#b9d2ff" />
-          </svg>
+          <div class="icon-ring">
+            <img src="/icon-192.png" alt="应用图标" class="app-icon" />
+          </div>
         </div>
 
-        <h2>录入加工意向</h2>
-        <span class="title-line"></span>
-        <p>
-          填写来料方式、取送货地址、交期、工艺要求等信息，方便我们更快理解加工需求。
-        </p>
-        <p class="hint">所有字段都可以不填，也可以点击右上角的「跳过」直接上传文件。</p>
-        <button type="button" class="guide-btn primary" @click="goIntent">录入意向表</button>
+        <h2>CNC 加工要点</h2>
+        <button type="button" class="guide-btn primary" @click="goIntent">开始填写</button>
       </article>
     </div>
 
@@ -72,27 +52,10 @@ function goUpload() {
   margin-bottom: 24px;
 }
 
-.eyebrow {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
-  font-size: 12px;
-  letter-spacing: 1px;
-}
-
 .guide-head h1 {
   margin: 12px 0 8px;
   font-size: 26px;
   font-weight: 700;
-}
-
-.guide-head p {
-  margin: 0 auto;
-  max-width: 620px;
-  font-size: 14px;
-  line-height: 1.7;
-  color: rgba(255, 255, 255, 0.82);
 }
 
 .guide-cards {
@@ -117,79 +80,74 @@ function goUpload() {
   text-align: center;
 }
 
-.card-badge {
-  position: absolute;
-  top: -12px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: #18b96a;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 700;
-  box-shadow: 0 4px 10px rgba(24, 185, 106, 0.3);
-}
-
 .skip-link {
   position: absolute;
   top: 16px;
   right: 18px;
   border: none;
   background: none;
-  color: #e53935;
-  font-size: 16px;
+  color: #8ec5ff;
+  font-size: 15px;
   font-weight: 600;
-  text-decoration: underline;
   cursor: pointer;
   padding: 4px;
+}
+
+.skip-link:hover {
+  color: #5aa9ff;
 }
 
 .illustration {
   width: 100%;
   max-width: 240px;
-  height: 150px;
+  height: 180px;
   display: flex;
   align-items: center;
   justify-content: center;
   margin-top: 18px;
 }
 
-.illustration svg {
-  width: 100%;
-  height: 100%;
+.icon-ring {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, #eef5ff 65%, rgba(238, 245, 255, 0) 72%);
+  animation: float 3.2s ease-in-out infinite;
+}
+
+.icon-ring::before,
+.icon-ring::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(47, 123, 255, 0.22);
+  animation: ripple 2.6s ease-out infinite;
+}
+
+.icon-ring::after {
+  animation-delay: 1.3s;
+}
+
+.app-icon {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border-radius: 22px;
+  object-fit: cover;
+  box-shadow: 0 10px 24px rgba(30, 111, 255, 0.28);
+  animation: breathe 2.6s ease-in-out infinite;
 }
 
 .guide-card h2 {
-  margin-top: 14px;
-  font-size: 20px;
+  margin-top: 18px;
+  font-size: 21px;
   font-weight: 700;
   color: #173a6d;
-}
-
-.title-line {
-  width: 28px;
-  height: 3px;
-  margin: 10px 0 14px;
-  border-radius: 2px;
-  background: #2f7bff;
-}
-
-.guide-card p {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.8;
-  color: #6b7280;
-}
-
-.guide-card .hint {
-  margin-top: 8px;
-  font-size: 12px;
-  color: #9ca3af;
 }
 
 .guide-btn {
@@ -217,6 +175,21 @@ function goUpload() {
   color: rgba(255, 255, 255, 0.72);
 }
 
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+@keyframes ripple {
+  0% { transform: scale(0.88); opacity: 0.8; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+
 @media (max-width: 520px) {
   .guide-page {
     padding: 22px 12px 32px;
@@ -230,6 +203,11 @@ function goUpload() {
   .skip-link {
     top: 14px;
     right: 14px;
+  }
+
+  .app-icon {
+    width: 84px;
+    height: 84px;
   }
 }
 </style>

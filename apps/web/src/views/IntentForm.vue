@@ -7,24 +7,26 @@
         </svg>
         返回引导页
       </button>
-      <span class="autosave-tip">填写内容会自动保存到本机</span>
     </div>
 
     <div class="intent-heading">
-      <h2>客户 CNC 加工意向表</h2>
-      <p>所有字段均可不填，填写后可随时修改；跳过不影响上传文件。</p>
+      <h2> CNC 加工要点</h2>
     </div>
 
     <div class="card-grid">
-      <article class="intent-card">
-        <header class="card-head">
+      <article
+        :ref="(el) => setCardRef(el, 0)"
+        class="intent-card"
+        :class="{ collapsed: isMobile && !expandedCards.has(0) }"
+      >
+        <header class="card-head" @click="toggleCard(0)">
           <span class="card-no">01</span>
           <div class="card-head-titles">
             <strong>来料与取送货</strong>
-            <span>加工方式、地址与取货时间</span>
           </div>
+          <span class="fold-hint">{{ isMobile && !expandedCards.has(0) ? '展开' : '' }}</span>
         </header>
-        <div class="card-body">
+        <div v-show="!isMobile || expandedCards.has(0)" class="card-body">
           <div class="field-row">
             <label>是否来料加工</label>
             <div class="field-control">
@@ -45,9 +47,14 @@
           </div>
 
           <div class="field-row">
-            <label>经纬度显示</label>
+            <label>定位地址</label>
             <div class="field-control inline-control">
-              <input v-model="form.locationCoords" type="text" placeholder="经纬度显示" readonly />
+              <input
+                v-model="form.locationAddress"
+                type="text"
+                placeholder="定位后自动显示地址文字"
+                readonly
+              />
               <button
                 v-if="form.locationCoords"
                 class="btn btn-plain btn-sm"
@@ -75,15 +82,19 @@
         </div>
       </article>
 
-      <article class="intent-card">
-        <header class="card-head">
+      <article
+        :ref="(el) => setCardRef(el, 1)"
+        class="intent-card"
+        :class="{ collapsed: isMobile && !expandedCards.has(1) }"
+      >
+        <header class="card-head" @click="toggleCard(1)">
           <span class="card-no">02</span>
           <div class="card-head-titles">
             <strong>交期与联系人</strong>
-            <span>加工周期和联系方式</span>
           </div>
+          <span class="fold-hint">{{ isMobile && !expandedCards.has(1) ? '展开' : '' }}</span>
         </header>
-        <div class="card-body">
+        <div v-show="!isMobile || expandedCards.has(1)" class="card-body">
           <div class="field-row">
             <label>加工周期</label>
             <div class="field-control">
@@ -114,15 +125,19 @@
         </div>
       </article>
 
-      <article class="intent-card">
-        <header class="card-head">
+      <article
+        :ref="(el) => setCardRef(el, 2)"
+        class="intent-card"
+        :class="{ collapsed: isMobile && !expandedCards.has(2) }"
+      >
+        <header class="card-head" @click="toggleCard(2)">
           <span class="card-no">03</span>
           <div class="card-head-titles">
             <strong>额外加工要求</strong>
-            <span>是否需要额外加工及工艺要求</span>
           </div>
+          <span class="fold-hint">{{ isMobile && !expandedCards.has(2) ? '展开' : '' }}</span>
         </header>
-        <div class="card-body">
+        <div v-show="!isMobile || expandedCards.has(2)" class="card-body">
           <div class="field-row">
             <label>是否需要额外加工</label>
             <div class="field-control">
@@ -156,15 +171,20 @@
         </div>
       </article>
 
-      <article class="intent-card">
-        <header class="card-head">
+      <article
+        :ref="(el) => setCardRef(el, 3)"
+        class="intent-card"
+        :class="{ collapsed: isMobile && !expandedCards.has(3) }"
+      >
+        <header class="card-head" @click="toggleCard(3)">
           <span class="card-no">04</span>
           <div class="card-head-titles">
             <strong>备注</strong>
             <span>材质、数量、表面处理等补充说明</span>
           </div>
+          <span class="fold-hint">{{ isMobile && !expandedCards.has(3) ? '展开' : '' }}</span>
         </header>
-        <div class="card-body">
+        <div v-show="!isMobile || expandedCards.has(3)" class="card-body">
           <div class="field-row">
             <label>补充说明</label>
             <div class="field-control">
@@ -181,6 +201,7 @@
 
     <div class="intent-actions">
       <button class="btn btn-primary" type="button" @click="skip">跳过，直接上传文件</button>
+      <button class="btn btn-primary" type="button" @click="save">保存</button>
     </div>
 
     <transition name="toast">
@@ -190,19 +211,25 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 const STORAGE_KEY = 'cnc-intent-form'
 
 const router = useRouter()
 const toast = ref('')
+const isMobile = ref(false)
+const visibleCardCount = ref(2)
+const expandedCards = ref(new Set())
+const cardEls = []
 let toastTimer = null
+let cardObserver = null
 
 const form = reactive({
   materialProvided: '',
   pickupAddress: '',
   locationCoords: '',
+  locationAddress: '',
   locationNote: '',
   pickupTime: '',
   contactName: '',
@@ -228,21 +255,41 @@ function persist() {
       STORAGE_KEY,
       JSON.stringify({ ...form, savedAt: new Date().toISOString() })
     )
+    return true
   } catch {
-    // 本地存储不可用时静默忽略
+    return false
   }
 }
 
-function applyCoords(latitude, longitude, source = '定位') {
+function save() {
+  showToast(persist() ? '已保存到本机' : '保存失败，请检查浏览器本地存储权限')
+}
+
+async function applyCoords(latitude, longitude, source = '定位') {
   const lat = Number(latitude)
   const lng = Number(longitude)
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
     showToast('定位数据无效，请手动填写地址')
     return
   }
+
   form.locationCoords = `${lat.toFixed(6)}, ${lng.toFixed(6)}`
-  if (!form.pickupAddress) form.pickupAddress = form.locationCoords
-  showToast(`${source}已获取`)
+  form.locationAddress = '正在解析地址...'
+  showToast(`${source}成功，正在获取地址`)
+
+  try {
+    const response = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=zh-CN`
+    )
+    const data = await response.json()
+    const address = data?.display_name || ''
+    form.locationAddress = address || '地址解析失败，请手动填写地址'
+    if (!form.pickupAddress && address) form.pickupAddress = address
+    showToast('地址已获取')
+  } catch {
+    form.locationAddress = '地址解析失败，请手动填写地址'
+    showToast('地址解析失败，请手动填写地址')
+  }
 }
 
 function fallbackGeolocation() {
@@ -287,17 +334,82 @@ function skip() {
   router.push({ name: 'home' })
 }
 
-onMounted(() => {
+function setCardRef(el, index) {
+  if (el) cardEls[index] = el
+}
+
+function expandCard(index) {
+  if (expandedCards.value.has(index)) return
+  const next = new Set(expandedCards.value)
+  next.add(index)
+  expandedCards.value = next
+}
+
+function toggleCard(index) {
+  if (!isMobile.value) return
+  const next = new Set(expandedCards.value)
+  if (next.has(index)) next.delete(index)
+  else next.add(index)
+  expandedCards.value = next
+}
+
+function updateViewport() {
+  const mobile = window.innerWidth <= 640
+  isMobile.value = mobile
+  visibleCardCount.value = Math.max(1, Math.min(4, Math.floor(window.innerHeight / 240)))
+
+  if (!mobile) {
+    expandedCards.value = new Set([0, 1, 2, 3])
+    return
+  }
+
+  const next = new Set()
+  for (let i = 0; i < visibleCardCount.value; i++) next.add(i)
+  expandedCards.value = next
+}
+
+function setupCardObserver() {
+  if (cardObserver) cardObserver.disconnect()
+  if (!isMobile.value) return
+
+  cardObserver = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return
+        const index = cardEls.indexOf(entry.target)
+        if (index >= 0) expandCard(index)
+      })
+    },
+    { threshold: 0.12 }
+  )
+
+  cardEls.forEach((el) => {
+    if (el) cardObserver.observe(el)
+  })
+}
+
+onMounted(async () => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return
-    const saved = JSON.parse(raw)
-    Object.keys(form).forEach((key) => {
-      if (saved[key] != null) form[key] = saved[key]
-    })
+    if (raw) {
+      const saved = JSON.parse(raw)
+      Object.keys(form).forEach((key) => {
+        if (saved[key] != null) form[key] = saved[key]
+      })
+    }
   } catch {
     // 忽略损坏的本地草稿
   }
+
+  await nextTick()
+  updateViewport()
+  setupCardObserver()
+  window.addEventListener('resize', updateViewport)
+})
+
+onBeforeUnmount(() => {
+  if (cardObserver) cardObserver.disconnect()
+  window.removeEventListener('resize', updateViewport)
 })
 
 watch(form, persist, { deep: true })
@@ -374,6 +486,22 @@ watch(form, persist, { deep: true })
   padding: 11px 14px;
   background: linear-gradient(135deg, #2f7bff, #4f9bff);
   color: #fff;
+}
+
+.fold-hint {
+  margin-left: auto;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+@media (max-width: 640px) {
+  .card-head {
+    cursor: pointer;
+  }
+
+  .intent-card.collapsed {
+    box-shadow: none;
+  }
 }
 
 .card-no {
