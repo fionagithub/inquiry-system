@@ -47,6 +47,19 @@
       </div>
     </div>
 
+    <div v-if="file?.intent" class="panel intent-panel">
+      <div class="panel-toolbar">
+        <span class="panel-title">CNC 加工意向</span>
+      </div>
+      <div v-if="intentItems.length" class="intent-grid">
+        <div v-for="item in intentItems" :key="item.label" class="intent-item">
+          <span>{{ item.label }}</span>
+          <strong>{{ item.value }}</strong>
+        </div>
+      </div>
+      <div v-else class="intent-empty">已关联意向记录，但未填写具体字段。</div>
+    </div>
+
     <!-- 本地草稿恢复提示 -->
     <div v-if="draftPrompt" class="draft-banner">
       <span>
@@ -543,6 +556,28 @@ const isImage = computed(() => file.value?.category === 'image')
 const isPdf = computed(() => file.value?.category === 'pdf')
 const isExcel = computed(() => file.value?.category === 'excel')
 const rawUrl = computed(() => (file.value ? apiUrl(`/files/${file.value.id}/raw`) : ''))
+
+const intentItems = computed(() => {
+  const intent = file.value?.intent
+  if (!intent) return []
+  const labels = {
+    materialProvided: '是否来料加工',
+    pickupAddress: '取货 / 送货地址',
+    locationAddress: '定位地址',
+    locationNote: '位置备注',
+    pickupTime: '预计取货时间',
+    contactName: '联系人',
+    contactPhone: '电话号',
+    leadTime: '加工周期',
+    extraProcess: '额外加工',
+    tolerance: '公差',
+    polishing: '打磨',
+    remark: '备注',
+  }
+  return Object.keys(labels)
+    .map((key) => ({ label: labels[key], value: intent[key] }))
+    .filter((item) => item.value)
+})
 
 const visibleRows = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
@@ -2460,6 +2495,38 @@ onUnmounted(() => {
   grid-column: 1 / -1;
   background: #fff;
   border-radius: 12px;
+}
+
+/* 文件关联意向 */
+.intent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px 16px;
+  padding: 14px 16px 16px;
+}
+
+.intent-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.intent-item span {
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.intent-item strong {
+  font-size: 13px;
+  color: #374151;
+  word-break: break-word;
+}
+
+.intent-empty {
+  padding: 16px;
+  font-size: 13px;
+  color: #9ca3af;
 }
 
 /* 图片 / PDF / 其他文件 */

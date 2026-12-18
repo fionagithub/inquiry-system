@@ -40,11 +40,12 @@ export function mapFileList(row) {
   }
 }
 
-export function serializeFile(row) {
+export function serializeFile(row, intent = null) {
   return {
     ...mapFileList(row),
     columns: parseJsonArray(row.columns_json),
     rows: parseJsonArray(row.rows_json),
+    intent,
     rawUrl: `/api/files/${row.id}/raw`,
     downloadUrl: `/api/files/${row.id}/download`,
   }

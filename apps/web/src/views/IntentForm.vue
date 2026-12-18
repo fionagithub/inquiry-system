@@ -200,8 +200,9 @@
     </div>
 
     <div class="intent-actions">
-      <button class="btn btn-primary" type="button" @click="skip">跳过，直接上传文件</button>
-      <button class="btn btn-primary" type="button" @click="save">保存</button>
+      <button class="btn btn-plain" type="button" @click="skip">跳过，直接上传文件</button>
+      <button class="btn btn-success" type="button" @click="save">保存</button>
+       
     </div>
 
     <transition name="toast">

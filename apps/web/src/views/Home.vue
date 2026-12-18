@@ -368,8 +368,19 @@ async function acceptPickedFile(file) {
   try {
     const formData = new FormData()
     formData.append('file', file)
+    if (intentForm.value) {
+      formData.append('intent', JSON.stringify(intentForm.value))
+    }
     const uploaded = await request.post('/files/upload', formData, { timeout: 30000 })
     featuredId.value = uploaded?.id ?? null
+    if (intentForm.value) {
+      try {
+        localStorage.removeItem(INTENT_STORAGE_KEY)
+      } catch {
+        // 忽略本地存储清理失败
+      }
+      intentForm.value = null
+    }
     showToast('上传成功')
     await loadList()
   } catch (err) {

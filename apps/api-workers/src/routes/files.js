@@ -52,6 +52,10 @@ export async function handleFiles(request, env, path) {
     if (action === 'download') return downloadFile(env, id)
     if (action === 'raw') return previewFile(env, id)
     if (action === 'export') return exportFile(env, id)
+    if (action === 'intent') return getIntentRoute(env, id)
+  }
+  if (segments.length === 4 && request.method === 'PUT') {
+    if (action === 'intent') return saveIntentRoute(request, env, id)
   }
 
   return json({ error: 'Not Found' }, 404)
@@ -101,6 +105,38 @@ async function findFile(env, id) {
   return env.DB.prepare(`SELECT ${SELECT_COLUMNS} FROM uploaded_files WHERE id = ?`)
     .bind(id)
     .first()
+}
+
+function parseIntent(value) {
+  if (!value || typeof value !== 'string') return null
+  try {
+    const parsed = JSON.parse(value)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+async function getIntent(env, id) {
+  const row = await env.DB.prepare(`
+    SELECT payload_json FROM file_intents WHERE file_id = ?
+  `)
+    .bind(id)
+    .first()
+  return row ? parseIntent(row.payload_json) : null
+}
+
+async function saveIntent(env, id, payload) {
+  const now = new Date().toISOString()
+  await env.DB.prepare(`
+    INSERT INTO file_intents (file_id, payload_json, created_at, updated_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(file_id) DO UPDATE SET
+      payload_json = excluded.payload_json,
+      updated_at = excluded.updated_at
+  `)
+    .bind(id, JSON.stringify(payload), now, now)
+    .run()
 }
 
 function chunkStatements(env, fileId, buffer) {
@@ -173,6 +209,7 @@ async function uploadFile(request, env) {
     throw new HttpError('文件大小不能超过 20MB', 413)
   }
 
+  const intent = parseIntent(form.get('intent'))
   const originalName = normalizeOriginalName(file.name)
   const mimeType = file.type || null
   const category = detectCategory(originalName, mimeType || '')
@@ -211,13 +248,18 @@ async function uploadFile(request, env) {
 
     id = Number(result.meta?.last_row_id)
     await writeChunks(env, id, buffer)
+    if (intent) await saveIntent(env, id, intent)
 
     const row = await findFile(env, id)
     await cacheDelete(env, CACHE_KEYS.files)
-    return json(serializeFile(row), 201)
+    return json(serializeFile(row, intent), 201)
   } catch (error) {
     if (id) {
       await deleteChunks(env, id).catch(() => {})
+      await env.DB.prepare('DELETE FROM file_intents WHERE file_id = ?')
+        .bind(id)
+        .run()
+        .catch(() => {})
       await env.DB.prepare('DELETE FROM uploaded_files WHERE id = ?')
         .bind(id)
         .run()
@@ -249,7 +291,25 @@ async function listFiles(env) {
 async function getFileDetail(env, id) {
   const row = await findFile(env, id)
   if (!row) throw new HttpError('文件不存在', 404)
-  return json(serializeFile(row))
+  const intent = await getIntent(env, id)
+  return json(serializeFile(row, intent))
+}
+
+async function getIntentRoute(env, id) {
+  const row = await findFile(env, id)
+  if (!row) throw new HttpError('文件不存在', 404)
+  return json({ intent: await getIntent(env, id) })
+}
+
+async function saveIntentRoute(request, env, id) {
+  const row = await findFile(env, id)
+  if (!row) throw new HttpError('文件不存在', 404)
+  const body = await readJson(request)
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new HttpError('意向数据格式不正确', 400)
+  }
+  await saveIntent(env, id, body)
+  return json({ success: true, intent: body })
 }
 
 async function exportFile(env, id) {
@@ -372,7 +432,7 @@ async function updateFile(request, env, id) {
     .run()
 
   await cacheDelete(env, CACHE_KEYS.files)
-  return json(serializeFile(await findFile(env, id)))
+  return json(serializeFile(await findFile(env, id), await getIntent(env, id)))
 }
 
 async function deleteFile(env, id) {

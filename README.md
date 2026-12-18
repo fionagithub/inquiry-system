@@ -49,7 +49,9 @@ inquiry-system/
 │   ├── api-workers/               # 当前后端（Cloudflare Workers）
 │   │   ├── migrations/
 │   │   │   ├── 0001_init.sql
-│   │   │   └── 0002_file_chunks.sql
+│   │   │   ├── 0002_file_chunks.sql
+│   │   │   ├── 0003_file_retention.sql
+│   │   │   └── 0004_file_intents.sql
 │   │   ├── src/
 │   │   │   ├── worker.js
 │   │   │   ├── http.js            # CORS / JSON / binary 响应封装
@@ -270,6 +272,7 @@ wrangler d1 migrations apply inquiry-db --local
 ```text
 uploaded_files
 file_chunks
+file_intents
 d1_migrations
 ```
 
@@ -623,10 +626,13 @@ PUT    /api/files/:id
 GET    /api/files/:id/download
 GET    /api/files/:id/raw
 GET    /api/files/:id/export
+GET    /api/files/:id/intent
+PUT    /api/files/:id/intent
 DELETE /api/files/:id
 ```
 
 上传字段名为 `file`，单文件最大 20MB。Excel/CSV 会解析首个工作表并保存到 `columns` / `rows`。
+上传时可附带可选字段 `intent`（意向表 JSON 字符串），会与文件一起写入 D1。
 
 ### 7.1 文件显示期与数据保留
 
@@ -642,6 +648,14 @@ DELETE /api/files/:id
   - `GET /api/files` 也会触发一次惰性清理，保证本地/无 cron 环境也能过期删除
 - 保留天数由 `FILE_RETENTION_DAYS` 配置，默认 `30`
 
+### 7.2 加工意向与文件关联
+
+- 意向数据存储在 D1 表 `file_intents`，通过 `file_id` 与上传文件一一关联。
+- 在意向表单填写后跳到上传页，上传文件时会把意向 JSON 一起提交并入库；也可通过 `PUT /api/files/:id/intent` 后续补充或修改。
+- `GET /api/files/:id` 会在 `intent` 字段返回已关联的意向数据，文件详情页据此展示「CNC 加工意向」面板。
+- `file_intents` 没有指向 `uploaded_files` 的外键级联删除；文件被删除或到期清理后，意向数据仍保留在数据库中。
+- 迁移文件：`0004_file_intents.sql`。
+
 ---
 
 ## 8. 前端页面
@@ -652,7 +666,7 @@ DELETE /api/files/:id
 - `/files/:id`：文件详情，支持 Excel 风格表格编辑、卡片视图、本地草稿、导出、下载、预览
 - `/settings`：自动本地缓存间隔、文件列表显示天数、到期 Toast 开关和草稿清理
 
-意向表数据保存在浏览器 `localStorage` 的 `cnc-intent-form` 中，不会自动提交到后端。
+意向数据会暂存到浏览器 `localStorage` 的 `cnc-intent-form` 中；上传文件时一并提交到后端并关联到该文件，上传成功后本地缓存会被清除。文件详情页可查看已关联的意向内容。
 
 ---
 
