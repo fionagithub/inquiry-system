@@ -5,7 +5,7 @@ const BATCH_SIZE = 50
 
 function retentionDays(env) {
   const value = Number(env.FILE_RETENTION_DAYS)
-  return Number.isFinite(value) && value > 0 ? value : 30
+  return Number.isFinite(value) && value > 0 ? value : 365
 }
 
 export async function cleanupExpiredFiles(env, now = Date.now()) {

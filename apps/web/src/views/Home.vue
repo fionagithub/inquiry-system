@@ -231,7 +231,12 @@
     </div>
 
     <transition name="toast">
-      <div v-if="toast" class="toast">{{ toast }}</div>
+      <div v-if="toast" class="toast">
+        <span>{{ toast }}</span>
+        <button v-if="toastAction" type="button" class="toast-action" @click="runToastAction">
+          {{ toastAction === 'settings' ? '重新设置' : '查看' }}
+        </button>
+      </div>
     </transition>
   </section>
 </template>
@@ -272,6 +277,7 @@ const dragging = ref(false)
 const tab = ref('recent')
 const featuredId = ref(null)
 const toast = ref('')
+const toastAction = ref('')
 const settings = getSettings()
 const displayDays = ref(settings.fileDisplayDays)
 const alwaysShowExpiryToast = ref(settings.alwaysShowExpiryToast)
@@ -327,12 +333,22 @@ const preview = computed(() => {
   return null
 })
 
-function showToast(message, duration = 2200) {
+function showToast(message, duration = 2200, action = '') {
   toast.value = message
+  toastAction.value = action
   if (toastTimer) clearTimeout(toastTimer)
   toastTimer = setTimeout(() => {
     toast.value = ''
+    toastAction.value = ''
   }, duration)
+}
+
+function runToastAction() {
+  if (toastAction.value === 'settings') {
+    router.push({ name: 'settings' })
+  }
+  toast.value = ''
+  toastAction.value = ''
 }
 
 function getErrorMessage(err, fallback) {
@@ -372,8 +388,9 @@ function notifyExpiringFiles() {
   }
 
   showToast(
-    `${expiringFiles.value.length} 个文件将在 ${EXPIRY_WARNING_DAYS} 天内从列表隐藏，可在系统设置中修改显示天数`,
-    6000
+    `${expiringFiles.value.length} 个文件将在 1 个月内从列表隐藏，是否重新设置文件到期时间？`,
+    8000,
+    'settings'
   )
 }
 

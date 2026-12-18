@@ -62,57 +62,43 @@
 
       <div class="setting-row">
         <div class="setting-info">
-          <h3>文件列表显示天数</h3>
+          <h3>文件列表显示时长</h3>
           <p>
-            文件默认显示 <strong>{{ DEFAULT_SETTINGS.fileDisplayDays }} 天</strong>，到期后不再显示在首页列表中。到期前
-            <strong>{{ EXPIRY_WARNING_DAYS }} 天</strong> 打开页面会 Toast 提醒，并可回到本页修改。数据库会在 30 天后删除文件及其分块数据。
+            文件在列表中显示的时长可选 <strong>3个月 / 6个月 / 1年 / 2年</strong>，默认 <strong>{{ formatDisplayPeriod(DEFAULT_SETTINGS.fileDisplayDays) }}</strong>，到期后不再显示在列表中。到期前
+            <strong>1个月</strong> 每次访问页面都会 Toast 提醒，询问是否重新设置到期时间。数据库会在 <strong>1 年</strong> 后删除文件及其分块数据（意向数据保留）。
           </p>
         </div>
         <div class="setting-control">
-          <div class="minutes-input">
-            <input
-              v-model.number="displayDays"
-              type="number"
-              :min="MIN_FILE_DISPLAY_DAYS"
-              :max="MAX_FILE_DISPLAY_DAYS"
-              step="1"
-              @keyup.enter="save"
-            />
-            <span>天</span>
-          </div>
           <div class="preset-row">
             <button
-              v-for="preset in displayPresets"
-              :key="preset"
+              v-for="preset in FILE_DISPLAY_PRESETS"
+              :key="preset.days"
               type="button"
               class="preset-btn"
-              :class="{ active: Number(displayDays) === preset }"
-              @click="displayDays = preset"
+              :class="{ active: Number(displayDays) === preset.days }"
+              @click="displayDays = preset.days"
             >
-              {{ preset }} 天
+              {{ preset.label }}
             </button>
           </div>
           <label class="checkbox-row">
             <input v-model="alwaysShowExpiryToast" type="checkbox" />
-            <span>总是显示到期 Toast（关闭后每天只提醒一次）</span>
+            <span>到期前每次访问都提醒（关闭后每天只提醒一次）</span>
           </label>
-          <p class="range-tip">
-            可设置范围：{{ MIN_FILE_DISPLAY_DAYS }} ~ {{ MAX_FILE_DISPLAY_DAYS }} 天
-          </p>
         </div>
       </div>
 
       <div class="settings-actions">
         <button class="btn btn-primary" @click="save">保存设置</button>
         <button class="btn btn-plain" @click="resetDefault">
-          恢复默认（{{ DEFAULT_SETTINGS.autoSaveMinutes }} 分钟 / {{ DEFAULT_SETTINGS.fileDisplayDays }} 天）
+          恢复默认（{{ DEFAULT_SETTINGS.autoSaveMinutes }} 分钟 / {{ formatDisplayPeriod(DEFAULT_SETTINGS.fileDisplayDays) }}）
         </button>
       </div>
 
       <div class="current-setting">
         <span class="current-label">当前生效设置</span>
         <span class="current-value">
-          每 {{ currentMinutes }} 分钟自动缓存；文件显示 {{ currentDisplayDays }} 天；到期 Toast
+          每 {{ currentMinutes }} 分钟自动缓存；文件显示 {{ formatDisplayPeriod(currentDisplayDays) }}；到期 Toast
           {{ currentToastMode }}
         </span>
       </div>
@@ -145,18 +131,16 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   DEFAULT_SETTINGS,
-  EXPIRY_WARNING_DAYS,
+  FILE_DISPLAY_PRESETS,
   MAX_AUTO_SAVE_MINUTES,
-  MAX_FILE_DISPLAY_DAYS,
   MIN_AUTO_SAVE_MINUTES,
-  MIN_FILE_DISPLAY_DAYS,
+  formatDisplayPeriod,
   getSettings,
   saveSettings,
 } from '../utils/settings'
 import { clearAllDrafts, listDraftKeys } from '../utils/draft'
 
 const presets = [1, 2, 5, 10, 30]
-const displayPresets = [3, 7, 15, 30]
 
 const router = useRouter()
 const initialSettings = getSettings()
@@ -194,12 +178,8 @@ function save() {
   }
 
   const days = Number(displayDays.value)
-  if (
-    !Number.isInteger(days) ||
-    days < MIN_FILE_DISPLAY_DAYS ||
-    days > MAX_FILE_DISPLAY_DAYS
-  ) {
-    showToast(`请输入 ${MIN_FILE_DISPLAY_DAYS} ~ ${MAX_FILE_DISPLAY_DAYS} 之间的天数`)
+  if (!FILE_DISPLAY_PRESETS.some((preset) => preset.days === days)) {
+    showToast('请选择 3个月 / 6个月 / 1年 / 2年 中的一项')
     return
   }
 
@@ -215,7 +195,7 @@ function save() {
     currentMinutes.value = saved.autoSaveMinutes
     currentDisplayDays.value = saved.fileDisplayDays
     currentAlwaysShowExpiryToast.value = saved.alwaysShowExpiryToast
-    showToast(`设置已保存：文件显示 ${saved.fileDisplayDays} 天`)
+    showToast(`设置已保存：文件显示 ${formatDisplayPeriod(saved.fileDisplayDays)}`)
   } catch {
     showToast('保存失败，请检查浏览器本地存储权限')
   }

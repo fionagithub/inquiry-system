@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 CACHE_TTL_SECONDS = "60"
 MAX_FILE_SIZE = "20971520"
-FILE_RETENTION_DAYS = "30"
+FILE_RETENTION_DAYS = "365"
 
 [triggers]
 crons = ["0 3 * * *"]

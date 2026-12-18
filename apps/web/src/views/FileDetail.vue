@@ -69,19 +69,133 @@
         </div>
       </div>
 
-      <div v-else-if="hasTable" class="panel spreadsheet-panel">
-        <div class="panel-toolbar">
-          <span class="panel-title">在线 Excel 编辑</span>
-          <div class="toolbar-actions">
+      <template v-else-if="hasTable">
+        <div class="panel toolbar-panel">
+          <div class="segmented">
+            <button
+              class="seg-btn"
+              type="button"
+              :class="{ active: viewMode === 'table' }"
+              @click="switchView('table')"
+            >
+              表格视图
+            </button>
+            <button
+              class="seg-btn"
+              type="button"
+              :class="{ active: viewMode === 'card' }"
+              @click="switchView('card')"
+            >
+              卡片视图
+            </button>
+          </div>
+          <div class="toolbar-right">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" />
+                <path
+                  d="M20 20l-3.5-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <input v-model="keyword" type="text" placeholder="搜索关键字..." aria-label="搜索关键字" />
+              <button v-if="keyword" class="clear-btn" type="button" @click="keyword = ''">×</button>
+            </div>
             <button class="btn btn-success btn-sm" type="button" :disabled="exporting" @click="exportExcel">
               {{ exporting ? '导出中...' : '导出Excel' }}
             </button>
             <button class="btn btn-plain btn-sm" type="button" @click="downloadFile">下载原文件</button>
           </div>
         </div>
-        <div class="spreadsheet-hint">可直接编辑单元格、插入行列、使用公式；修改后点击右上角「保存」。</div>
-        <div ref="spreadsheetRef" class="spreadsheet-host"></div>
-      </div>
+
+        <div class="result-bar">
+          <span>
+            共 <strong>{{ visibleRows.length }}</strong> 条数据
+            <template v-if="keyword.trim()">
+              （关键字「{{ keyword.trim() }}」，全部 {{ rows.length }} 条）
+            </template>
+          </span>
+          <span v-if="file.sheetName" class="sheet-tag">工作表：{{ file.sheetName }}</span>
+        </div>
+
+        <div v-if="viewMode === 'table'" class="panel spreadsheet-panel">
+          <div class="panel-toolbar">
+            <span class="panel-title">在线 Excel 编辑</span>
+          </div>
+          <div class="spreadsheet-hint">可直接编辑单元格、插入行列、使用公式；修改后点击右上角「保存」。</div>
+          <div ref="spreadsheetRef" class="spreadsheet-host"></div>
+        </div>
+
+        <template v-else>
+          <div class="card-toolbar">
+            <span>卡片视图 · 字段名可直接修改</span>
+            <button class="btn btn-plain btn-sm" type="button" @click="addColumn">＋ 新增字段</button>
+          </div>
+          <div class="card-grid">
+            <article v-for="(item, vIdx) in visibleRows" :key="item.index" class="record-card">
+              <header class="card-head">
+                <span class="card-no">{{ padIndex(vIdx + 1) }}</span>
+                <div class="card-head-titles">
+                  <input
+                    v-if="primaryColumn"
+                    class="card-field-name"
+                    type="text"
+                    :value="primaryColumn"
+                    title="修改主字段名"
+                    @change="renameColumn(primaryColumn, $event)"
+                    @keydown.enter="$event.target.blur()"
+                    @keydown.esc="resetInputOnEscape($event, primaryColumn)"
+                  />
+                  <input
+                    class="card-title-input"
+                    type="text"
+                    :value="rawValue(item.row, primaryColumn)"
+                    placeholder="请输入名称"
+                    @focus="clearKeyword"
+                    @input="updateCell(item.index, primaryColumn, $event.target.value)"
+                  />
+                </div>
+                <button class="card-del" type="button" @click="deleteRow(item.index)">删除</button>
+              </header>
+              <div class="card-section">明细信息（字段名与内容均可编辑）</div>
+              <dl class="field-list">
+                <div v-for="col in otherColumns" :key="col" class="field-row">
+                  <dt>
+                    <input
+                      class="field-name-input"
+                      type="text"
+                      :value="col"
+                      title="修改字段名"
+                      @change="renameColumn(col, $event)"
+                      @keydown.enter="$event.target.blur()"
+                      @keydown.esc="resetInputOnEscape($event, col)"
+                    />
+                  </dt>
+                  <dd>
+                    <input
+                      class="field-input"
+                      :class="{ 'is-price': isPriceColumn(col), 'is-total': isTotalColumn(col) }"
+                      type="text"
+                      :value="rawValue(item.row, col)"
+                      @focus="clearKeyword"
+                      @input="updateCell(item.index, col, $event.target.value)"
+                    />
+                  </dd>
+                </div>
+              </dl>
+            </article>
+
+            <button type="button" class="add-card-btn" @click="addRow">＋ 新增记录</button>
+
+            <div v-if="!visibleRows.length" class="empty-inline card-empty">
+              {{ rows.length ? '没有匹配的数据，换个关键字试试' : '暂无数据，点击「新增记录」开始录入' }}
+            </div>
+          </div>
+        </template>
+      </template>
 
       <div v-else-if="isPdf" class="panel">
         <div class="panel-toolbar">
@@ -148,6 +262,8 @@ const exporting = ref(false)
 const dirty = ref(false)
 const toast = ref('')
 const spreadsheetRef = ref(null)
+const viewMode = ref('table')
+const keyword = ref('')
 
 let spreadsheet = null
 let toastTimer = null
@@ -158,6 +274,17 @@ const isImage = computed(() => file.value?.category === 'image')
 const isPdf = computed(() => file.value?.category === 'pdf')
 const isExcel = computed(() => file.value?.category === 'excel')
 const rawUrl = computed(() => (file.value ? apiUrl(`/files/${file.value.id}/raw`) : ''))
+const primaryColumn = computed(() => columns.value[0] || '')
+const otherColumns = computed(() => columns.value.slice(1))
+const visibleRows = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  return rows.value
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => {
+      if (!kw) return true
+      return columns.value.some((col) => String(row?.[col] ?? '').toLowerCase().includes(kw))
+    })
+})
 
 const intentItems = computed(() => {
   const intent = file.value?.intent
@@ -189,6 +316,125 @@ function showToast(message) {
   }, 2200)
 }
 
+/* -------------------- 卡片视图编辑 -------------------- */
+
+function isPriceColumn(col) {
+  return /单价|价格/.test(String(col))
+}
+
+function isTotalColumn(col) {
+  return /总额|合计|小计/.test(String(col))
+}
+
+function rawValue(row, col) {
+  const value = row?.[col]
+  if (value === null || value === undefined) return ''
+  return String(value)
+}
+
+function parseCellValue(raw) {
+  const text = String(raw ?? '')
+  if (text === '') return ''
+  const trimmed = text.trim()
+  if (trimmed === '' || trimmed !== text) return text
+  if (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(trimmed)) {
+    const num = Number(trimmed)
+    if (Number.isFinite(num) && String(num) === trimmed) return num
+  }
+  return text
+}
+
+function updateCell(rowIndex, col, raw) {
+  const row = rows.value[rowIndex]
+  if (!row) return
+  row[col] = parseCellValue(raw)
+  dirty.value = true
+}
+
+function padIndex(num) {
+  return String(num).padStart(2, '0')
+}
+
+function clearKeyword() {
+  if (keyword.value.trim()) keyword.value = ''
+}
+
+function resetInputOnEscape(event, value) {
+  event.target.value = value
+  event.target.blur()
+}
+
+function makeUniqueColumnName(base) {
+  const existing = new Set(columns.value)
+  let name = base
+  let suffix = 2
+  while (existing.has(name)) name = `${base}(${suffix++})`
+  return name
+}
+
+function addColumn() {
+  if (columns.value.length >= 200) {
+    showToast('最多支持 200 列')
+    return
+  }
+  const name = makeUniqueColumnName('新列')
+  columns.value.push(name)
+  rows.value.forEach((row) => {
+    row[name] = ''
+  })
+  dirty.value = true
+  showToast('已新增一列，字段名可直接修改')
+}
+
+function renameColumn(oldCol, event) {
+  const input = event.target
+  const next = String(input.value ?? '').trim()
+  if (!next || next === oldCol) {
+    input.value = oldCol
+    return
+  }
+  if (columns.value.includes(next)) {
+    showToast('字段名已存在，请使用其他名称')
+    input.value = oldCol
+    return
+  }
+  const index = columns.value.indexOf(oldCol)
+  if (index === -1) return
+  columns.value.splice(index, 1, next)
+  rows.value.forEach((row, rowIndex) => {
+    const updated = {}
+    columns.value.forEach((name) => {
+      updated[name] = name === next ? row?.[oldCol] ?? '' : row?.[name] ?? ''
+    })
+    rows.value[rowIndex] = updated
+  })
+  dirty.value = true
+  showToast(`已将字段重命名为「${next}」`)
+}
+
+function addRow() {
+  if (!columns.value.length) return
+  if (rows.value.length >= 5000) {
+    showToast('最多支持 5000 行')
+    return
+  }
+  const newRow = {}
+  columns.value.forEach((col) => {
+    newRow[col] = ''
+  })
+  rows.value.push(newRow)
+  clearKeyword()
+  dirty.value = true
+  showToast('已新增一行，请填写数据')
+}
+
+function deleteRow(rowIndex) {
+  if (rowIndex < 0 || rowIndex >= rows.value.length) return
+  rows.value.splice(rowIndex, 1)
+  dirty.value = true
+  showToast('已删除一行，保存更新文件后生效')
+}
+
 function destroySpreadsheet() {
   if (spreadsheet && typeof spreadsheet.destroy === 'function') {
     try {
@@ -203,7 +449,7 @@ function destroySpreadsheet() {
 
 function initSpreadsheet() {
   destroySpreadsheet()
-  if (!hasTable.value || !spreadsheetRef.value) return
+  if (!hasTable.value || viewMode.value !== 'table' || !spreadsheetRef.value) return
   try {
   spreadsheet = new Spreadsheet(spreadsheetRef.value, {
     mode: 'edit',
@@ -234,12 +480,26 @@ function syncFromSpreadsheet() {
   rows.value = data.rows
 }
 
+function switchView(mode) {
+  if (mode === viewMode.value) return
+  if (mode === 'card') {
+    syncFromSpreadsheet()
+    destroySpreadsheet()
+    viewMode.value = 'card'
+  } else {
+    viewMode.value = 'table'
+    nextTick(initSpreadsheet)
+  }
+}
+
 async function loadDetail() {
   stopAutoSave()
   loading.value = true
   error.value = ''
   destroySpreadsheet()
   dirty.value = false
+  viewMode.value = 'table'
+  keyword.value = ''
   try {
     const data = await request.get(`/files/${fileId.value}`)
     const cols = Array.isArray(data.columns) ? data.columns : []
@@ -581,6 +841,365 @@ onBeforeUnmount(() => {
   line-height: 1.7;
 }
 
+/* 视图切换与搜索工具栏 */
+.toolbar-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: #f1f5fa;
+  border-radius: 8px;
+}
+
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: #5b667a;
+  font-size: 14px;
+  padding: 7px 18px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+
+.seg-btn.active {
+  background: var(--primary);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(47, 123, 255, 0.3);
+}
+
+.toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  background: #f5f7fa;
+  border: 1px solid #e3e9f2;
+  border-radius: 8px;
+  color: #9ca3af;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.search-box:focus-within {
+  border-color: var(--primary);
+  background: #fff;
+}
+
+.search-box input {
+  width: 170px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  color: #1f2937;
+}
+
+.clear-btn {
+  border: none;
+  background: transparent;
+  color: #9ca3af;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.result-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.result-bar strong {
+  color: var(--primary);
+}
+
+.sheet-tag {
+  color: #9ca3af;
+}
+
+/* 卡片视图（字段名与内容均可编辑） */
+.card-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background: #fafbfd;
+  border: 1px solid #e8edf4;
+  border-radius: 10px;
+  color: #6b7280;
+  font-size: 12.5px;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+  gap: 14px;
+}
+
+.record-card {
+  background: #fff;
+  border: 1px solid #edf1f7;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(15, 45, 90, 0.08);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  background: linear-gradient(135deg, #2f7bff, #4f9bff);
+  color: #fff;
+}
+
+.card-no {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.card-head-titles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.card-field-name {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  padding: 1px 5px;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 11.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+.card-field-name:hover,
+.card-field-name:focus {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.6);
+  color: #fff;
+}
+
+.card-title-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.5);
+  outline: none;
+  background: transparent;
+  padding: 2px 0;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  font-family: inherit;
+}
+
+.card-title-input:focus {
+  border-bottom-color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 4px 4px 0 0;
+  padding: 2px 4px;
+}
+
+.card-title-input::placeholder {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.card-del {
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.card-del:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.card-section {
+  margin: 12px 14px 0;
+  padding: 7px 10px;
+  background: #eaf3ff;
+  border-left: 3px solid var(--primary);
+  border-radius: 4px;
+  color: #1f5ed6;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field-list {
+  margin: 0;
+  padding: 8px 14px 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px dashed #eef1f6;
+  font-size: 13.5px;
+}
+
+.field-row:last-child {
+  border-bottom: none;
+}
+
+.field-row dt {
+  flex-shrink: 0;
+  min-width: 72px;
+  color: #8a94a6;
+}
+
+.field-row dd {
+  margin: 0;
+  flex: 1;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.field-name-input {
+  width: 100%;
+  min-width: 80px;
+  max-width: 180px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  padding: 3px 5px;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  outline: none;
+}
+
+.field-name-input:hover {
+  border-color: #cbd5e1;
+  background: #fff;
+}
+
+.field-name-input:focus {
+  border-color: var(--primary);
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(47, 123, 255, 0.12);
+}
+
+.field-input {
+  width: 100%;
+  max-width: 220px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: #f7f9fc;
+  padding: 5px 8px;
+  font-size: 13.5px;
+  font-family: inherit;
+  font-weight: 500;
+  color: #2b3445;
+  text-align: right;
+  outline: none;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.field-input:hover {
+  border-color: #d5e2f5;
+  background: #fff;
+}
+
+.field-input:focus {
+  border-color: var(--primary);
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(47, 123, 255, 0.12);
+}
+
+.field-input.is-price {
+  color: #e5484d;
+  font-weight: 600;
+}
+
+.field-input.is-total {
+  color: #1f2937;
+  font-weight: 700;
+}
+
+.add-card-btn {
+  grid-column: 1 / -1;
+  border: 1.5px dashed #b9cae4;
+  border-radius: 12px;
+  background: #f7faff;
+  color: #2f7bff;
+  padding: 13px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.add-card-btn:hover {
+  border-color: var(--primary);
+  background: #edf4ff;
+}
+
+.empty-inline {
+  padding: 28px 16px;
+  text-align: center;
+  color: #9ca3af;
+  font-size: 14px;
+}
+
+.card-empty {
+  grid-column: 1 / -1;
+  background: #fff;
+  border-radius: 12px;
+}
+
 @media (max-width: 720px) {
   .file-head-card {
     padding: 14px;
@@ -591,6 +1210,24 @@ onBeforeUnmount(() => {
   }
   .save-head-btn {
     width: 100%;
+  }
+  .toolbar-right {
+    width: 100%;
+  }
+  .search-box {
+    flex: 1;
+  }
+  .search-box input {
+    width: 100%;
+  }
+  .segmented {
+    width: 100%;
+  }
+  .seg-btn {
+    flex: 1;
+  }
+  .card-grid {
+    grid-template-columns: 1fr;
   }
   .pdf-frame {
     height: 60vh;

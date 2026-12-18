@@ -245,6 +245,21 @@ body {
   font-size: 14px;
   white-space: nowrap;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.toast-action {
+  flex-shrink: 0;
+  border: none;
+  background: #fff;
+  color: var(--primary);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .toast-enter-active,
@@ -263,8 +278,19 @@ body {
   :root {
     --header-h: 48px;
   }
+  .header-inner {
+    padding: 0 10px;
+  }
   .header-title {
-    font-size: 16px;
+    font-size: 15px;
+    letter-spacing: 0;
+  }
+  .header-nav {
+    gap: 0;
+  }
+  .nav-link {
+    font-size: 12px;
+    padding: 5px 7px;
   }
   .app-main {
     padding: 12px;
