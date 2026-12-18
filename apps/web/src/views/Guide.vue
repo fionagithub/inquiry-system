@@ -9,9 +9,7 @@
         <button type="button" class="skip-link" @click="goUpload">跳过</button>
 
         <div class="illustration">
-          <div class="icon-ring">
-            <img src="/icon-192.png" alt="应用图标" class="app-icon" />
-          </div>
+          <img src="/five-axis-milling.svg" alt="五轴加工动画" class="milling-art" />
         </div>
 
         <h2>CNC 加工要点</h2>
@@ -99,48 +97,18 @@ function goUpload() {
 
 .illustration {
   width: 100%;
-  max-width: 240px;
-  height: 180px;
+  max-width: 300px;
+  height: 200px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-top: 18px;
+  margin-top: 12px;
 }
 
-.icon-ring {
-  position: relative;
-  width: 132px;
-  height: 132px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: radial-gradient(circle, #ffffff 0%, #eef5ff 65%, rgba(238, 245, 255, 0) 72%);
-  animation: float 3.2s ease-in-out infinite;
-}
-
-.icon-ring::before,
-.icon-ring::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 2px solid rgba(47, 123, 255, 0.22);
-  animation: ripple 2.6s ease-out infinite;
-}
-
-.icon-ring::after {
-  animation-delay: 1.3s;
-}
-
-.app-icon {
-  position: relative;
-  width: 96px;
-  height: 96px;
-  border-radius: 22px;
-  object-fit: cover;
-  box-shadow: 0 10px 24px rgba(30, 111, 255, 0.28);
-  animation: breathe 2.6s ease-in-out infinite;
+.milling-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .guide-card h2 {
@@ -175,21 +143,6 @@ function goUpload() {
   color: rgba(255, 255, 255, 0.72);
 }
 
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
-}
-
-@keyframes breathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.04); }
-}
-
-@keyframes ripple {
-  0% { transform: scale(0.88); opacity: 0.8; }
-  100% { transform: scale(1.25); opacity: 0; }
-}
-
 @media (max-width: 520px) {
   .guide-page {
     padding: 22px 12px 32px;
@@ -205,9 +158,9 @@ function goUpload() {
     right: 14px;
   }
 
-  .app-icon {
-    width: 84px;
-    height: 84px;
+  .illustration {
+    max-width: 240px;
+    height: 160px;
   }
 }
 </style>

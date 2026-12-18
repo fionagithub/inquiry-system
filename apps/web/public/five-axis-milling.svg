@@ -1,0 +1,213 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="CNC 五轴铣削加工中心 · 动态插画">
+  <title>CNC 五轴铣削加工中心 · ColorOS 风格动态插画</title>
+  <defs>
+    <linearGradient id="bg3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0c1736"/>
+      <stop offset="0.55" stop-color="#11335f"/>
+      <stop offset="1" stop-color="#0e7c86"/>
+    </linearGradient>
+    <radialGradient id="glow3" cx="0.5" cy="0.54" r="0.62">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="metal3" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8fa3b8"/>
+      <stop offset="0.25" stop-color="#eef5fc"/>
+      <stop offset="0.5" stop-color="#c3d4e4"/>
+      <stop offset="0.75" stop-color="#f6fbff"/>
+      <stop offset="1" stop-color="#7e93a8"/>
+    </linearGradient>
+    <linearGradient id="metalTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dce9f5"/>
+      <stop offset="1" stop-color="#9fb4c8"/>
+    </linearGradient>
+    <linearGradient id="bronze" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8a6a3c"/>
+      <stop offset="0.45" stop-color="#e8c58a"/>
+      <stop offset="0.6" stop-color="#b98c4e"/>
+      <stop offset="1" stop-color="#6f522a"/>
+    </linearGradient>
+    <linearGradient id="guardRed" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7a2430"/>
+      <stop offset="1" stop-color="#3d1219"/>
+    </linearGradient>
+    <clipPath id="spindleClip">
+      <path d="M380 200 L420 200 L408 300 L404 318 L396 318 L392 300 Z"/>
+    </clipPath>
+  </defs>
+
+  <style>
+    .glow { animation: glowPulse 3s ease-in-out infinite; }
+    @keyframes glowPulse { 0%,100% { opacity: .5 } 50% { opacity: .95 } }
+
+    .ring { animation: ringFlow 3s linear infinite; }
+    @keyframes ringFlow { from { stroke-dashoffset: 0 } to { stroke-dashoffset: -22 } }
+
+    .stripes { animation: stripeRun .6s linear infinite; }
+    @keyframes stripeRun { from { transform: translateX(0) } to { transform: translateX(20px) } }
+
+    .block { animation: feedY 3s ease-in-out infinite; }
+    @keyframes feedY { 0%,100% { transform: translateY(0) } 50% { transform: translateY(3px) } }
+
+    .tip-glow { animation: tipGlow .75s ease-in-out infinite; }
+    @keyframes tipGlow { 0%,100% { opacity: .45 } 50% { opacity: 1 } }
+
+    .sparksA { transform-box: fill-box; transform-origin: center; animation: spark .75s ease-out infinite; }
+    @keyframes spark { 0% { transform: scale(.45); opacity: 0 } 30% { opacity: 1 } 100% { transform: scale(1.5); opacity: 0 } }
+    .sparksB { transform-box: fill-box; transform-origin: center; animation: spark .75s ease-out infinite -0.375s; }
+
+    .ripple { transform-box: fill-box; transform-origin: center; animation: ripple 1.5s ease-out infinite; }
+    @keyframes ripple { 0% { transform: scale(.6); opacity: .6 } 100% { transform: scale(2.3); opacity: 0 } }
+
+    .chipA { transform-box: fill-box; transform-origin: center; animation: chipFlyA 1.5s ease-out infinite; }
+    .chipB { transform-box: fill-box; transform-origin: center; animation: chipFlyB 1.5s ease-out infinite -0.4s; }
+    .chipC { transform-box: fill-box; transform-origin: center; animation: chipFlyC 1.5s ease-out infinite -0.8s; }
+    .chipD { transform-box: fill-box; transform-origin: center; animation: chipFlyD 1.5s ease-out infinite -1.1s; }
+    @keyframes chipFlyA { 0% { transform: translate(0,0) scale(.5); opacity: 0 } 20% { opacity: .95 } 100% { transform: translate(-118px,-72px) scale(1); opacity: 0 } }
+    @keyframes chipFlyB { 0% { transform: translate(0,0) scale(.5); opacity: 0 } 20% { opacity: .95 } 100% { transform: translate(126px,-96px) scale(1); opacity: 0 } }
+    @keyframes chipFlyC { 0% { transform: translate(0,0) scale(.5); opacity: 0 } 20% { opacity: .95 } 100% { transform: translate(-150px,26px) scale(1); opacity: 0 } }
+    @keyframes chipFlyD { 0% { transform: translate(0,0) scale(.5); opacity: 0 } 20% { opacity: .95 } 100% { transform: translate(148px,20px) scale(1); opacity: 0 } }
+
+    .drop { animation: dropFall 1.5s ease-in infinite; }
+    .drop2 { animation: dropFall 1.5s ease-in infinite -0.7s; }
+    @keyframes dropFall { 0% { transform: translateY(0); opacity: 0 } 20% { opacity: .9 } 100% { transform: translateY(56px); opacity: 0 } }
+
+    .tube-dash { animation: tubeFlow 3s linear infinite; }
+    @keyframes tubeFlow { from { stroke-dashoffset: 0 } to { stroke-dashoffset: -32 } }
+
+    .dot { animation: dotBlink 1.5s ease-in-out infinite; }
+    .dot1 { animation-delay: 0s }
+    .dot2 { animation-delay: -0.5s }
+    .dot3 { animation-delay: -1s }
+    @keyframes dotBlink { 0%,100% { opacity: .3 } 40% { opacity: 1 } }
+  </style>
+
+  <rect width="800" height="600" rx="44" fill="url(#bg3)"/>
+  <rect class="glow" width="800" height="600" rx="44" fill="url(#glow3)"/>
+
+  <!-- 左侧红色护罩（加工仓挡板） -->
+  <rect x="64" y="150" width="150" height="300" rx="14" fill="url(#guardRed)" opacity="0.9"/>
+  <g fill="#c2475a" opacity="0.5">
+    <circle cx="100" cy="200" r="4"/><circle cx="140" cy="250" r="3"/><circle cx="96" cy="320" r="3"/>
+    <circle cx="170" cy="380" r="4"/><circle cx="120" cy="400" r="3"/>
+  </g>
+
+  <ellipse cx="404" cy="500" rx="230" ry="44" fill="#04101f" opacity="0.45"/>
+
+  <!-- ===== 回转工作台 ===== -->
+  <path d="M250 470 a150 46 0 0 0 300 0 l0 44 a150 46 0 0 1 -300 0 z" fill="#7d91a6"/>
+  <ellipse cx="400" cy="470" rx="150" ry="46" fill="url(#metal3)"/>
+  <ellipse cx="400" cy="470" rx="96" ry="28" fill="none" stroke="#5f748a" stroke-width="3" opacity="0.7"/>
+  <!-- 回转台刻度环：持续流动，暗示 C 轴回转 -->
+  <ellipse class="ring" cx="400" cy="470" rx="122" ry="38" fill="none" stroke="#9fd8ff" stroke-width="2.5" stroke-dasharray="8 14" stroke-dashoffset="0" opacity="0.55"/>
+  <g fill="#43546a">
+    <circle cx="310" cy="468" r="6"/><circle cx="490" cy="468" r="6"/>
+    <circle cx="400" cy="444" r="6"/><circle cx="400" cy="492" r="6"/>
+    <circle cx="340" cy="452" r="5"/><circle cx="460" cy="452" r="5"/>
+    <circle cx="340" cy="486" r="5"/><circle cx="460" cy="486" r="5"/>
+  </g>
+
+  <!-- ===== 阶梯铝块（加工进给微动） ===== -->
+  <g class="block">
+    <!-- 底座（等距） -->
+    <polygon points="288,372 400,322 528,372 400,424" fill="url(#metalTop)" stroke="#8fa6bc" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="288,372 400,424 400,462 288,410" fill="#a9bdd0"/>
+    <polygon points="528,372 400,424 400,462 528,410" fill="#8ea5bb"/>
+    <!-- 上层立方 -->
+    <polygon points="338,330 400,302 470,330 400,360" fill="url(#metalTop)" stroke="#8fa6bc" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="338,330 400,360 400,408 338,376" fill="#c6d6e5"/>
+    <polygon points="470,330 400,360 400,408 470,376" fill="#a6bccf"/>
+    <!-- 左侧高块（阶梯感） -->
+    <polygon points="300,350 356,324 356,380 300,406" fill="#dbe8f4" opacity="0.9"/>
+    <!-- V 槽高光 -->
+    <path d="M396 356 L400 392 L412 386" fill="none" stroke="#5f748a" stroke-width="3" opacity="0.6"/>
+    <path d="M352 336 L372 344" stroke="#ffffff" stroke-width="3" opacity="0.7"/>
+  </g>
+
+  <!-- ===== 主轴 + 古铜热缩刀柄 ===== -->
+  <g>
+    <!-- 主轴箱 -->
+    <rect x="348" y="96" width="104" height="66" rx="12" fill="url(#metal3)" stroke="#7e93a8" stroke-width="2"/>
+    <rect x="372" y="156" width="56" height="26" rx="6" fill="#9fb4c8"/>
+    <!-- 环形主轴 -->
+    <ellipse cx="400" cy="186" rx="42" ry="12" fill="url(#metal3)" stroke="#6f8499" stroke-width="2"/>
+    <rect x="358" y="186" width="84" height="16" fill="#8ea5bb"/>
+    <ellipse cx="400" cy="202" rx="42" ry="12" fill="#6f8499"/>
+    <!-- 锥形刀柄 -->
+    <path d="M380 200 L420 200 L408 300 L404 318 L396 318 L392 300 Z" fill="url(#bronze)" stroke="#7c5d31" stroke-width="2"/>
+    <!-- 高速自转拉丝条纹（裁剪在刀柄轮廓内） -->
+    <g clip-path="url(#spindleClip)">
+      <g class="stripes">
+        <rect x="366" y="190" width="6" height="140" fill="#ffffff" opacity="0.45"/>
+        <rect x="386" y="190" width="6" height="140" fill="#ffffff" opacity="0.38"/>
+        <rect x="406" y="190" width="6" height="140" fill="#ffffff" opacity="0.45"/>
+        <rect x="426" y="190" width="6" height="140" fill="#ffffff" opacity="0.38"/>
+      </g>
+    </g>
+    <!-- 刀尖 -->
+    <rect x="397" y="318" width="6" height="26" fill="#e8edf2"/>
+  </g>
+
+  <!-- 切削接触点光晕（脉动） -->
+  <circle class="tip-glow" cx="400" cy="344" r="14" fill="#bfe9ff" opacity="0.85"/>
+  <circle cx="400" cy="344" r="26" fill="#38bdf8" opacity="0.25"/>
+  <!-- 切削能量环（扩张淡出） -->
+  <circle class="ripple" cx="400" cy="344" r="20" fill="none" stroke="#8fe3ff" stroke-width="2" stroke-opacity="0.7"/>
+
+  <!-- 火花射线（两组错相位脉冲） -->
+  <g class="sparksA" stroke="#dff3ff" stroke-width="3" stroke-linecap="round">
+    <line x1="418" y1="344" x2="434" y2="344"/>
+    <line x1="413" y1="357" x2="424" y2="368"/>
+    <line x1="400" y1="362" x2="400" y2="378"/>
+    <line x1="387" y1="357" x2="376" y2="368"/>
+    <line x1="382" y1="344" x2="366" y2="344"/>
+    <line x1="387" y1="331" x2="376" y2="320"/>
+    <line x1="400" y1="326" x2="400" y2="310"/>
+    <line x1="413" y1="331" x2="424" y2="320"/>
+  </g>
+  <g transform="rotate(22.5 400 344)">
+    <g class="sparksB" stroke="#bfe9ff" stroke-width="2.5" stroke-linecap="round">
+      <line x1="418" y1="344" x2="434" y2="344"/>
+      <line x1="413" y1="357" x2="424" y2="368"/>
+      <line x1="400" y1="362" x2="400" y2="378"/>
+      <line x1="387" y1="357" x2="376" y2="368"/>
+      <line x1="382" y1="344" x2="366" y2="344"/>
+      <line x1="387" y1="331" x2="376" y2="320"/>
+      <line x1="400" y1="326" x2="400" y2="310"/>
+      <line x1="413" y1="331" x2="424" y2="320"/>
+    </g>
+  </g>
+
+  <!-- 两根黄色冷却液管（管内虚线流动） -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M560 150 q-30 60 -70 150" stroke="#ffc93c" stroke-width="11"/>
+    <path class="tube-dash" d="M560 150 q-30 60 -70 150" stroke="#202733" stroke-width="11" stroke-dasharray="2 14" stroke-dashoffset="0" opacity="0.7"/>
+    <path d="M600 160 q-40 70 -104 168" stroke="#ffc93c" stroke-width="10"/>
+    <path class="tube-dash" d="M600 160 q-40 70 -104 168" stroke="#202733" stroke-width="10" stroke-dasharray="2 14" stroke-dashoffset="0" opacity="0.7"/>
+  </g>
+  <g fill="#9fdcff">
+    <circle cx="488" cy="312" r="4"/><circle cx="496" cy="330" r="3"/><circle cx="478" cy="336" r="3"/>
+  </g>
+  <!-- 冷却液滴落 -->
+  <circle class="drop" cx="491" cy="306" r="3.5" fill="#9fdcff"/>
+  <circle class="drop2" cx="486" cy="334" r="3" fill="#9fdcff"/>
+
+  <!-- 飞散切屑（从切削点向外） -->
+  <circle class="chipA" cx="400" cy="344" r="3.5" fill="#dfe9f2"/>
+  <rect class="chipB" x="396" y="341" width="9" height="4" rx="2" fill="#dfe9f2" transform="rotate(28 400 343)"/>
+  <circle class="chipC" cx="400" cy="344" r="2.6" fill="#cfe0ee"/>
+  <rect class="chipD" x="396" y="342" width="8" height="3.5" rx="1.75" fill="#dfe9f2" transform="rotate(-24 400 344)"/>
+
+  <!-- 标题胶囊 -->
+  <g>
+    <rect x="36" y="36" width="196" height="48" rx="24" fill="#ffffff" opacity="0.12"/>
+    <circle cx="66" cy="60" r="7" fill="#ffb020"/>
+    <text x="84" y="67" fill="#eaf6ff" font-size="22" font-weight="600">五轴铣削</text>
+  </g>
+  <!-- 右上状态指示灯（依次闪烁） -->
+  <g fill="#bfe6ff">
+    <circle class="dot dot1" cx="728" cy="58" r="5"/>
+    <circle class="dot dot2" cx="706" cy="58" r="5"/>
+    <circle class="dot dot3" cx="750" cy="58" r="5"/>
+  </g>
+</svg>

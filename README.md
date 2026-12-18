@@ -620,6 +620,7 @@ PATCH /api/inquiries/:id/quote
 
 ```text
 POST   /api/files/upload
+POST   /api/files/create-excel
 GET    /api/files
 GET    /api/files/:id
 PUT    /api/files/:id
@@ -633,6 +634,7 @@ DELETE /api/files/:id
 ```
 
 上传字段名为 `file`，单文件最大 20MB。Excel/CSV 会解析首个工作表并保存到 `columns` / `rows`。
+`POST /api/files/create-excel` 请求体 `{ "name": "表格名" }` 创建一个带空白工作表的 Excel 文件并返回详情，前端据此进入文件详情页。
 上传时可附带可选字段 `intent`（意向表 JSON 字符串），会与文件一起写入 D1。
 `PATCH /api/files/:id` 请求体 `{ "name": "新文件名" }` 用于重命名文件，不会删除关联意向。
 
@@ -662,10 +664,10 @@ DELETE /api/files/:id
 
 ## 8. 前端页面
 
-- `/`：引导首页，仅保留“录入加工意向”入口；卡片右上角“跳过”可直接进入上传文件页面
+- `/`：引导首页，仅保留“录入加工意向”入口；卡片右上角“跳过”可直接进入上传文件页面；中间展示五轴加工动态 SVG（`public/five-axis-milling.svg`）
 - `/intent`：CNC 加工意向表，全部字段选填，采用文件详情页风格的卡片布局；支持微信/手机定位（定位坐标经免费无密钥的 BigDataCloud 逆地理编码显示中文地址文字，打开地图时 WGS-84 转 GCJ-02）、手动保存、自动本地保存、跳过上传；不依赖任何商业地图 Key；手机端超出屏幕的卡片默认折叠，向下滚动进入视口时自动展开
-- `/upload`：上传文件/图片，按系统设置显示未到期文件记录；如果已填写意向，会显示摘要和编辑入口
-- `/files/:id`：文件详情，顶栏「返回列表」；文件名可直接编辑并用「保存」提交；支持 Excel 风格表格编辑、卡片视图、本地草稿、导出、下载、预览
+- `/upload`：上传文件/图片，也可点击「创建Excel」输入文件名后进入详情页录入内容；按系统设置显示未到期文件记录；如果已填写意向，会显示摘要和编辑入口
+- `/files/:id`：文件详情，顶栏「返回列表」；文件名可直接编辑并用「保存」提交；Excel 文件内嵌 `x-data-spreadsheet` 在线编辑器（工具栏/公式栏/多工作表/公式/插入行列），修改后点「保存」写回后端；支持导出 Excel、下载、图片/PDF 预览
 - `/settings`：自动本地缓存间隔、文件列表显示天数、到期 Toast 开关和草稿清理
 
 意向数据会暂存到浏览器 `localStorage` 的 `cnc-intent-form` 中；上传文件时一并提交到后端并关联到该文件，上传成功后本地缓存会被清除。文件详情页可查看已关联的意向内容。

@@ -39,6 +39,10 @@ export async function handleFiles(request, env, path) {
     return uploadFile(request, env)
   }
 
+  if (segments.length === 3 && segments[2] === 'create-excel' && request.method === 'POST') {
+    return createExcel(request, env)
+  }
+
   const id = parseId(segments[2])
   if (!id) throw new HttpError('文件 ID 不合法', 400)
 
@@ -268,6 +272,42 @@ async function uploadFile(request, env) {
     }
     throw error
   }
+}
+
+async function createExcel(request, env) {
+  const body = await readJson(request)
+  let originalName = normalizeOriginalName(body?.name || body?.originalName || '新建表格')
+  if (!/\.(xlsx|xls)$/i.test(originalName)) originalName = `${originalName}.xlsx`
+
+  const columns = ['列1', '列2', '列3']
+  const rows = [
+    { 列1: '', 列2: '', 列3: '' },
+    { 列1: '', 列2: '', 列3: '' },
+  ]
+  const buffer = buildWorkbookBuffer(columns, rows, 'Sheet1')
+
+  const result = await env.DB.prepare(`
+    INSERT INTO uploaded_files (
+      original_name, stored_name, mime_type, category, size,
+      sheet_name, columns_json, rows_json, row_count
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `)
+    .bind(
+      originalName,
+      makeStoredName('xlsx'),
+      XLSX_MIME,
+      'excel',
+      buffer.byteLength,
+      'Sheet1',
+      JSON.stringify(columns),
+      JSON.stringify(rows),
+      rows.length
+    )
+    .run()
+  const id = Number(result.meta?.last_row_id)
+  await writeChunks(env, id, buffer)
+  await cacheDelete(env, CACHE_KEYS.files)
+  return json(serializeFile(await findFile(env, id)), 201)
 }
 
 async function listFiles(env) {

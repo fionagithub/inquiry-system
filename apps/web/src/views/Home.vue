@@ -57,6 +57,9 @@
           </svg>
           {{ uploading ? '上传中...' : '上传附件' }}
         </button>
+        <button class="btn btn-success btn-lg" :disabled="creating" @click="openCreateExcel">
+          ＋ 创建Excel
+        </button>
      
     <!--    <button class="btn btn-success" :disabled="!featuredFile" @click="copyAutoReply">
           复制自动回复
@@ -205,6 +208,28 @@
       </div>
     </div>
 
+    <div v-if="createDialog" class="modal-mask" @click.self="closeCreateExcel">
+      <div class="modal-card">
+        <h3>创建 Excel 表格</h3>
+        <p class="modal-tip">输入文件名，创建后进入详情页在线录入内容。</p>
+        <input
+          ref="createNameInput"
+          v-model="newExcelName"
+          class="modal-input"
+          type="text"
+          maxlength="120"
+          placeholder="例如：客户需求清单"
+          @keydown.enter.prevent="submitCreateExcel"
+        />
+        <div class="modal-actions">
+          <button class="btn btn-plain" type="button" @click="closeCreateExcel">取消</button>
+          <button class="btn btn-success" type="button" :disabled="creating" @click="submitCreateExcel">
+            {{ creating ? '创建中...' : '创建并进入' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     <transition name="toast">
       <div v-if="toast" class="toast">{{ toast }}</div>
     </transition>
@@ -212,7 +237,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import request, { apiUrl } from '../api/request'
 import {
@@ -235,6 +260,10 @@ const router = useRouter()
 
 const fileInput = ref(null)
 const files = ref([])
+const createDialog = ref(false)
+const newExcelName = ref('')
+const createNameInput = ref(null)
+const creating = ref(false)
 const loading = ref(false)
 const loadError = ref('')
 const uploading = ref(false)
@@ -351,6 +380,39 @@ function notifyExpiringFiles() {
 function openPicker() {
   if (uploading.value) return
   fileInput.value?.click()
+}
+
+function openCreateExcel() {
+  if (creating.value) return
+  newExcelName.value = ''
+  createDialog.value = true
+  nextTick(() => createNameInput.value?.focus())
+}
+
+function closeCreateExcel() {
+  if (creating.value) return
+  createDialog.value = false
+}
+
+async function submitCreateExcel() {
+  if (creating.value) return
+  const name = newExcelName.value.trim()
+  if (!name) {
+    showToast('请输入文件名')
+    return
+  }
+  creating.value = true
+  try {
+    const created = await request.post('/files/create-excel', { name })
+    createDialog.value = false
+    newExcelName.value = ''
+    showToast('Excel 已创建')
+    router.push({ name: 'file-detail', params: { id: created.id } })
+  } catch (err) {
+    showToast(getErrorMessage(err, '创建失败，请稍后重试'))
+  } finally {
+    creating.value = false
+  }
 }
 
 async function acceptPickedFile(file) {
@@ -805,6 +867,59 @@ onMounted(async () => {
 .row-actions {
   display: flex;
   gap: 6px;
+}
+
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(17, 24, 39, 0.45);
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 420px;
+  background: #fff;
+  border-radius: 14px;
+  padding: 22px;
+  box-shadow: 0 18px 48px rgba(15, 45, 90, 0.28);
+}
+
+.modal-card h3 {
+  font-size: 17px;
+  color: #1f2937;
+  margin-bottom: 6px;
+}
+
+.modal-tip {
+  font-size: 13px;
+  color: #6b7280;
+  margin-bottom: 14px;
+}
+
+.modal-input {
+  width: 100%;
+  border: 1px solid #d7e0ec;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 14px;
+  outline: none;
+}
+
+.modal-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(47, 123, 255, 0.12);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
 }
 
 @media (max-width: 640px) {
