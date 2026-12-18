@@ -1,139 +1,186 @@
 <template>
   <section class="intent-page">
     <div class="detail-topbar">
-      <div class="topbar-row">
-        <button class="back-btn" type="button" @click="goGuide">
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          返回引导页
-        </button>
-        <div class="topbar-actions">
-          <button class="btn btn-plain" type="button" @click="goSettings">系统设置</button>
-          <button class="btn btn-primary" type="button" @click="saveAndContinue">保存并继续上传</button>
-        </div>
-      </div>
-
-      <div class="detail-heading">
-        <div class="heading-text">
-          <h2>CNC 加工意向表</h2>
-          <div class="meta-row">
-            <span class="meta-chip">全部选填</span>
-            <span class="meta-chip">可一键跳过</span>
-            <span class="meta-time">信息仅保存在本机浏览器</span>
-          </div>
-        </div>
-      </div>
+      <button class="back-btn" type="button" @click="goGuide">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        返回引导页
+      </button>
+      <span class="autosave-tip">填写内容会自动保存到本机</span>
     </div>
 
-    <div class="panel intent-panel">
-      <div class="panel-toolbar">
-        <span class="panel-title">加工需求</span>
-        <button class="link-btn" type="button" @click="skip">跳过，直接上传文件</button>
-      </div>
+    <div class="intent-heading">
+      <h2>客户 CNC 加工意向表</h2>
+      <p>所有字段均可不填，填写后可随时修改；跳过不影响上传文件。</p>
+    </div>
 
-      <div class="form-grid">
-        <label class="form-field">
-          <span class="field-label">是否来料加工 <small>选填</small></span>
-          <select v-model="form.materialProvided">
-            <option value="">请选择</option>
-            <option value="是">是</option>
-            <option value="否">否</option>
-          </select>
-        </label>
+    <div class="card-grid">
+      <article class="intent-card">
+        <header class="card-head">
+          <span class="card-no">01</span>
+          <div class="card-head-titles">
+            <strong>来料与取送货</strong>
+            <span>加工方式、地址与取货时间</span>
+          </div>
+        </header>
+        <div class="card-body">
+          <div class="field-row">
+            <label>是否来料加工</label>
+            <div class="field-control">
+              <select v-model="form.materialProvided">
+                <option value="">请选择</option>
+                <option value="是">是</option>
+                <option value="否">否</option>
+              </select>
+            </div>
+          </div>
 
-        <label class="form-field">
-          <span class="field-label">加工周期 <small>选填</small></span>
-          <select v-model="form.leadTime">
-            <option value="">请选择</option>
-            <option value="当天">当天</option>
-            <option value="1-3天">1-3天</option>
-            <option value="3-5天">3-5天</option>
-            <option value="一周以上">一周以上</option>
-          </select>
-          <span class="field-tip">默认 3-5 天，可根据实际调整</span>
-        </label>
-      </div>
+          <div class="field-row">
+            <label>上门取货 / 送货</label>
+            <div class="field-control inline-control">
+              <input v-model="form.pickupAddress" type="text" placeholder="点击定位或手动填写地址" />
+              <button class="btn btn-outline btn-sm" type="button" @click="getLocation">获取定位</button>
+            </div>
+          </div>
 
-      <div class="form-field">
-        <span class="field-label">上门取货 / 送货 <small>选填</small></span>
-        <div class="address-row">
-          <input v-model="form.pickupAddress" type="text" placeholder="点击定位或手动填写地址" />
-          <button class="btn btn-outline" type="button" @click="getLocation">获取定位</button>
+          <div class="field-row">
+            <label>经纬度显示</label>
+            <div class="field-control inline-control">
+              <input v-model="form.locationCoords" type="text" placeholder="经纬度显示" readonly />
+              <button
+                v-if="form.locationCoords"
+                class="btn btn-plain btn-sm"
+                type="button"
+                @click="openMap"
+              >
+                打开地图
+              </button>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <label>位置备注</label>
+            <div class="field-control">
+              <input v-model="form.locationNote" type="text" placeholder="例如：园区东门保安室、3号楼2层" />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <label>预计取货时间</label>
+            <div class="field-control">
+              <input v-model="form.pickupTime" type="datetime-local" />
+            </div>
+          </div>
         </div>
-        <input
-          v-model="form.locationCoords"
-          class="readonly-input"
-          type="text"
-          placeholder="经纬度显示"
-          readonly
-        />
-      </div>
+      </article>
 
-      <label class="form-field">
-        <span class="field-label">位置备注 <small>选填</small></span>
-        <input v-model="form.locationNote" type="text" placeholder="例如：园区东门保安室、3号楼2层" />
-      </label>
+      <article class="intent-card">
+        <header class="card-head">
+          <span class="card-no">02</span>
+          <div class="card-head-titles">
+            <strong>交期与联系人</strong>
+            <span>加工周期和联系方式</span>
+          </div>
+        </header>
+        <div class="card-body">
+          <div class="field-row">
+            <label>加工周期</label>
+            <div class="field-control">
+              <select v-model="form.leadTime">
+                <option value="">请选择</option>
+                <option value="当天">当天</option>
+                <option value="1-3天">1-3天</option>
+                <option value="3-5天">3-5天</option>
+                <option value="一周以上">一周以上</option>
+              </select>
+              <span class="field-tip">默认 3-5 天，可根据实际调整</span>
+            </div>
+          </div>
 
-      <label class="form-field">
-        <span class="field-label">预计取货时间 <small>选填</small></span>
-        <input v-model="form.pickupTime" type="datetime-local" />
-      </label>
+          <div class="field-row">
+            <label>联系人</label>
+            <div class="field-control">
+              <input v-model="form.contactName" type="text" placeholder="姓名" />
+            </div>
+          </div>
 
-      <div class="form-grid">
-        <label class="form-field">
-          <span class="field-label">联系人 <small>选填</small></span>
-          <input v-model="form.contactName" type="text" placeholder="姓名" />
-        </label>
-        <label class="form-field">
-          <span class="field-label">电话号 <small>选填</small></span>
-          <input v-model="form.contactPhone" type="tel" placeholder="手机号" />
-        </label>
-      </div>
+          <div class="field-row">
+            <label>电话号</label>
+            <div class="field-control">
+              <input v-model="form.contactPhone" type="tel" placeholder="手机号" />
+            </div>
+          </div>
+        </div>
+      </article>
 
-      <div class="form-divider">
-        <span>额外加工要求</span>
-      </div>
+      <article class="intent-card">
+        <header class="card-head">
+          <span class="card-no">03</span>
+          <div class="card-head-titles">
+            <strong>额外加工要求</strong>
+            <span>是否需要额外加工及工艺要求</span>
+          </div>
+        </header>
+        <div class="card-body">
+          <div class="field-row">
+            <label>是否需要额外加工</label>
+            <div class="field-control">
+              <select v-model="form.extraProcess">
+                <option value="">请选择</option>
+                <option value="需要">需要</option>
+                <option value="不需要">不需要</option>
+                <option value="待确认">待确认</option>
+              </select>
+            </div>
+          </div>
 
-      <label class="form-field">
-        <span class="field-label">是否需要额外加工 <small>选填</small></span>
-        <select v-model="form.extraProcess">
-          <option value="">请选择</option>
-          <option value="需要">需要</option>
-          <option value="不需要">不需要</option>
-          <option value="待确认">待确认</option>
-        </select>
-      </label>
+          <div class="field-row">
+            <label>公差</label>
+            <div class="field-control">
+              <input v-model="form.tolerance" type="text" placeholder="例如 ±0.05mm / ±0.1mm" />
+            </div>
+          </div>
 
-      <div class="form-grid">
-        <label class="form-field">
-          <span class="field-label">公差 <small>选填</small></span>
-          <input v-model="form.tolerance" type="text" placeholder="例如 ±0.05mm / ±0.1mm" />
-        </label>
-        <label class="form-field">
-          <span class="field-label">打磨 <small>选填</small></span>
-          <select v-model="form.polishing">
-            <option value="">请选择</option>
-            <option value="不需要">不需要</option>
-            <option value="需要">需要</option>
-            <option value="待确认">待确认</option>
-          </select>
-        </label>
-      </div>
+          <div class="field-row">
+            <label>打磨</label>
+            <div class="field-control">
+              <select v-model="form.polishing">
+                <option value="">请选择</option>
+                <option value="不需要">不需要</option>
+                <option value="需要">需要</option>
+                <option value="待确认">待确认</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </article>
 
-      <label class="form-field">
-        <span class="field-label">备注 <small>选填</small></span>
-        <textarea
-          v-model="form.remark"
-          rows="4"
-          placeholder="补充说明，比如材质、数量、表面处理等"
-        ></textarea>
-      </label>
+      <article class="intent-card">
+        <header class="card-head">
+          <span class="card-no">04</span>
+          <div class="card-head-titles">
+            <strong>备注</strong>
+            <span>材质、数量、表面处理等补充说明</span>
+          </div>
+        </header>
+        <div class="card-body">
+          <div class="field-row">
+            <label>补充说明</label>
+            <div class="field-control">
+              <textarea
+                v-model="form.remark"
+                rows="4"
+                placeholder="补充说明，比如材质、数量、表面处理等"
+              ></textarea>
+            </div>
+          </div>
+        </div>
+      </article>
     </div>
 
     <div class="intent-actions">
-      <button class="btn btn-plain" type="button" @click="skip">一键跳过</button>
-      <button class="btn btn-primary" type="button" @click="saveAndContinue">提交并上传文件</button>
+      <button class="btn btn-primary" type="button" @click="skip">跳过，直接上传文件</button>
     </div>
 
     <transition name="toast">
@@ -143,7 +190,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 const STORAGE_KEY = 'cnc-intent-form'
@@ -175,51 +222,69 @@ function showToast(message) {
   }, 2200)
 }
 
-function getLocation() {
+function persist() {
+  try {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...form, savedAt: new Date().toISOString() })
+    )
+  } catch {
+    // 本地存储不可用时静默忽略
+  }
+}
+
+function applyCoords(latitude, longitude, source = '定位') {
+  const lat = Number(latitude)
+  const lng = Number(longitude)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    showToast('定位数据无效，请手动填写地址')
+    return
+  }
+  form.locationCoords = `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+  if (!form.pickupAddress) form.pickupAddress = form.locationCoords
+  showToast(`${source}已获取`)
+}
+
+function fallbackGeolocation() {
   if (!navigator.geolocation) {
     showToast('当前浏览器不支持定位，请手动填写地址')
     return
   }
   navigator.geolocation.getCurrentPosition(
-    (position) => {
-      const { latitude, longitude } = position.coords
-      form.locationCoords = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`
-      if (!form.pickupAddress) form.pickupAddress = form.locationCoords
-      showToast('定位已获取')
-    },
+    (position) => applyCoords(position.coords.latitude, position.coords.longitude),
     () => showToast('定位失败，请手动填写地址'),
     { enableHighAccuracy: true, timeout: 8000 }
   )
 }
 
-function persist() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...form, savedAt: new Date().toISOString() }))
-  } catch {
-    showToast('本地存储不可用，意向信息未保存')
+function getLocation() {
+  if (window.wx?.getLocation) {
+    window.wx.getLocation({
+      type: 'gcj02',
+      success: (res) => applyCoords(res.latitude, res.longitude, '微信地图定位'),
+      fail: fallbackGeolocation,
+    })
+    return
   }
+  fallbackGeolocation()
+}
+
+function openMap() {
+  if (!form.locationCoords) return
+  const [latitude, longitude] = form.locationCoords.split(',')
+  window.open(
+    `https://uri.amap.com/marker?position=${Number(longitude)},${Number(latitude)}&name=取货位置`,
+    '_blank',
+    'noopener'
+  )
 }
 
 function goGuide() {
   router.push({ name: 'guide' })
 }
 
-function goUpload() {
-  router.push({ name: 'home' })
-}
-
 function skip() {
-  goUpload()
-}
-
-function saveAndContinue() {
-  persist()
-  showToast('意向信息已保存，开始上传文件')
-  setTimeout(goUpload, 400)
-}
-
-function goSettings() {
-  router.push({ name: 'settings' })
+  router.push({ name: 'home' })
 }
 
 onMounted(() => {
@@ -234,6 +299,8 @@ onMounted(() => {
     // 忽略损坏的本地草稿
   }
 })
+
+watch(form, persist, { deep: true })
 </script>
 
 <style scoped>
@@ -244,22 +311,18 @@ onMounted(() => {
 }
 
 .detail-topbar {
-  background: #fff;
-  border-radius: 12px;
-  padding: 14px 18px;
-  box-shadow: 0 2px 10px rgba(15, 45, 90, 0.06);
-}
-
-.topbar-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  background: #fff;
+  border-radius: 12px;
+  padding: 12px 18px;
+  box-shadow: 0 2px 10px rgba(15, 45, 90, 0.06);
 }
 
 .back-btn {
-  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -272,78 +335,117 @@ onMounted(() => {
   cursor: pointer;
 }
 
-.topbar-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+.autosave-tip {
+  font-size: 12px;
+  color: #9ca3af;
 }
 
-.detail-heading h2 {
+.intent-heading h2 {
   font-size: 19px;
   color: #1f2937;
 }
 
-.panel {
-  background: #fff;
-  border-radius: 12px;
-  padding: 18px 20px;
-  box-shadow: 0 2px 10px rgba(15, 45, 90, 0.06);
-}
-
-.panel-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #eef2f7;
-  margin-bottom: 16px;
-}
-
-.panel-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: #1f2937;
-}
-
-.link-btn {
-  border: none;
-  background: none;
-  color: var(--primary);
+.intent-heading p {
+  margin: 6px 0 0;
   font-size: 13px;
-  cursor: pointer;
-  padding: 0;
+  color: #6b7280;
 }
 
-.form-grid {
+.card-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 18px;
+  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+  gap: 14px;
 }
 
-.form-field {
+.intent-card {
+  background: #fff;
+  border: 1px solid #edf1f7;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(15, 45, 90, 0.08);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin-bottom: 16px;
 }
 
-.field-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: #374151;
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  background: linear-gradient(135deg, #2f7bff, #4f9bff);
+  color: #fff;
 }
 
-.field-label small {
-  margin-left: 4px;
-  font-size: 11px;
-  font-weight: 400;
-  color: #9ca3af;
-}
-
-.field-tip {
+.card-no {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 12px;
-  color: #9ca3af;
+  font-weight: 700;
+}
+
+.card-head-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.card-head-titles strong {
+  font-size: 14px;
+}
+
+.card-head-titles span {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.card-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid #f1f4f8;
+}
+
+.field-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.field-row label {
+  padding-top: 9px;
+  font-size: 12.5px;
+  color: #6b7280;
+}
+
+.field-control {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.inline-control {
+  flex-direction: row;
+  align-items: center;
+}
+
+.inline-control input {
+  flex: 1;
+  min-width: 0;
 }
 
 input,
@@ -352,8 +454,8 @@ textarea {
   width: 100%;
   border: 1px solid #d7e0ec;
   border-radius: 8px;
-  padding: 9px 11px;
-  font-size: 14px;
+  padding: 8px 10px;
+  font-size: 13px;
   color: #1f2937;
   background: #fff;
   outline: none;
@@ -367,54 +469,30 @@ textarea:focus {
   box-shadow: 0 0 0 3px rgba(47, 123, 255, 0.12);
 }
 
+input[readonly] {
+  background: #f7f9fc;
+  color: #6b7280;
+}
+
 textarea {
   resize: vertical;
   line-height: 1.6;
 }
 
-.readonly-input {
-  margin-top: 8px;
-  background: #f7f9fc;
-  color: #6b7280;
-}
-
-.address-row {
-  display: flex;
-  gap: 10px;
-}
-
-.address-row input {
-  flex: 1;
+.field-tip {
+  font-size: 11px;
+  color: #9ca3af;
 }
 
 .btn-outline {
-  flex: 0 0 auto;
   border-color: var(--primary);
   color: var(--primary);
   background: #fff;
 }
 
-.form-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 6px 0 16px;
-  color: #6b7280;
-  font-size: 13px;
-}
-
-.form-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: #eef2f7;
-}
-
 .intent-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 
 .toast {
@@ -431,17 +509,26 @@ textarea {
 }
 
 @media (max-width: 640px) {
-  .form-grid {
+  .card-grid {
     grid-template-columns: 1fr;
   }
-  .address-row {
+
+  .field-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .field-row label {
+    padding-top: 0;
+  }
+
+  .inline-control {
     flex-direction: column;
+    align-items: stretch;
   }
-  .intent-actions {
-    justify-content: stretch;
-  }
+
   .intent-actions .btn {
-    flex: 1;
+    width: 100%;
   }
 }
 </style>
