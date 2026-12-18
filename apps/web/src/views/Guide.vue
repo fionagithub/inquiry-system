@@ -3,12 +3,14 @@
     <div class="guide-head">
       <span class="eyebrow">CNC 加工询价</span>
       <h1>请选择开始方式</h1>
-      <p>可以先填写加工意向，也可以直接上传文件。两种方式都可以随时切换。</p>
+      <p>可以先填写加工意向，也可以点击卡片右上角的「跳过」直接上传文件。</p>
     </div>
 
     <div class="guide-cards">
       <article class="guide-card">
         <span class="card-badge">A</span>
+        <button type="button" class="skip-link" @click="goUpload">跳过</button>
+
         <div class="illustration">
           <svg viewBox="0 0 220 150" role="img" aria-label="填写意向表示意图">
             <ellipse cx="110" cy="132" rx="74" ry="9" fill="#e6f0ff" />
@@ -26,38 +28,14 @@
             <circle cx="148" cy="126" r="3.5" fill="#b9d2ff" />
           </svg>
         </div>
+
         <h2>录入加工意向</h2>
         <span class="title-line"></span>
         <p>
           填写来料方式、取送货地址、交期、工艺要求等信息，方便我们更快理解加工需求。
         </p>
-        <p class="hint">所有字段都可以不填，也可以一键跳过。</p>
+        <p class="hint">所有字段都可以不填，也可以点击右上角的「跳过」直接上传文件。</p>
         <button type="button" class="guide-btn primary" @click="goIntent">录入意向表</button>
-      </article>
-
-      <article class="guide-card">
-        <span class="card-badge green">B</span>
-        <div class="illustration">
-          <svg viewBox="0 0 220 150" role="img" aria-label="上传文件示意图">
-            <ellipse cx="110" cy="132" rx="74" ry="9" fill="#e6f0ff" />
-            <rect x="42" y="30" width="82" height="72" rx="8" fill="#fff" stroke="#cfe0ff" stroke-width="2" />
-            <rect x="54" y="44" width="58" height="7" rx="3.5" fill="#d8e8ff" />
-            <rect x="54" y="60" width="44" height="7" rx="3.5" fill="#e8f0fc" />
-            <rect x="54" y="76" width="52" height="7" rx="3.5" fill="#e8f0fc" />
-            <rect x="142" y="38" width="38" height="46" rx="7" fill="#2f7bff" opacity="0.9" />
-            <path d="M161 48v18m0 0l-7-7m7 7l7-7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="M146 96c0-7 6-12 13-12h10c7 0 13 5 13 12v3h-36z" fill="#dff4e8" />
-            <circle cx="158" cy="82" r="5" fill="#2f9e5f" />
-            <rect x="76" y="110" width="68" height="9" rx="4.5" fill="#9fc0ff" />
-          </svg>
-        </div>
-        <h2>直接上传文件</h2>
-        <span class="title-line"></span>
-        <p>
-          已有图纸、报价单或清单？直接进入上传页面，支持 Excel、CSV、Word、PDF 和常见图片。
-        </p>
-        <p class="hint">上传后仍可返回补充加工意向。</p>
-        <button type="button" class="guide-btn" @click="goUpload">直接上传</button>
       </article>
     </div>
 
@@ -118,10 +96,9 @@ function goUpload() {
 }
 
 .guide-cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
-  max-width: 860px;
+  display: flex;
+  justify-content: center;
+  max-width: 460px;
   margin: 0 auto;
 }
 
@@ -130,6 +107,7 @@ function goUpload() {
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
   min-height: 460px;
   padding: 34px 26px 28px;
   border-radius: 22px;
@@ -157,8 +135,18 @@ function goUpload() {
   box-shadow: 0 4px 10px rgba(24, 185, 106, 0.3);
 }
 
-.card-badge.green {
-  background: #16a85f;
+.skip-link {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  border: none;
+  background: none;
+  color: #e53935;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 4px;
 }
 
 .illustration {
@@ -168,6 +156,7 @@ function goUpload() {
   display: flex;
   align-items: center;
   justify-content: center;
+  margin-top: 18px;
 }
 
 .illustration svg {
@@ -209,8 +198,8 @@ function goUpload() {
   height: 42px;
   border: 1px solid #2f7bff;
   border-radius: 10px;
-  background: #fff;
-  color: #2f7bff;
+  background: #2f7bff;
+  color: #fff;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -218,16 +207,6 @@ function goUpload() {
 }
 
 .guide-btn:hover {
-  background: #eef4ff;
-}
-
-.guide-btn.primary {
-  border-color: #2f7bff;
-  background: #2f7bff;
-  color: #fff;
-}
-
-.guide-btn.primary:hover {
   background: #2569e5;
 }
 
@@ -238,18 +217,19 @@ function goUpload() {
   color: rgba(255, 255, 255, 0.72);
 }
 
-@media (max-width: 720px) {
+@media (max-width: 520px) {
   .guide-page {
     padding: 22px 12px 32px;
   }
 
-  .guide-cards {
-    grid-template-columns: 1fr;
-    max-width: 420px;
+  .guide-card {
+    min-height: 430px;
+    padding: 30px 20px 24px;
   }
 
-  .guide-card {
-    min-height: 420px;
+  .skip-link {
+    top: 14px;
+    right: 14px;
   }
 }
 </style>
