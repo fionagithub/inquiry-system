@@ -42,7 +42,14 @@
             <label>上门取货 / 送货</label>
             <div class="field-control inline-control">
               <input v-model="form.pickupAddress" type="text" placeholder="点击定位或手动填写地址" />
-              <button class="btn btn-outline btn-sm" type="button" @click="getLocation">获取定位</button>
+              <button
+                class="btn btn-outline btn-sm"
+                type="button"
+                :disabled="locating"
+                @click="getLocation"
+              >
+                {{ locating ? '定位中...' : '获取定位' }}
+              </button>
             </div>
           </div>
 
@@ -226,6 +233,10 @@ const cardEls = []
 let toastTimer = null
 let cardObserver = null
 
+const QQ_MAP_KEY = '3PLBZ-CDXEL-PORPT-EWIFZ-4HCS3-JNF6Q'
+
+const locating = ref(false)
+
 const form = reactive({
   materialProvided: '',
   pickupAddress: '',
@@ -266,50 +277,141 @@ function save() {
   showToast(persist() ? '已保存到本机' : '保存失败，请检查浏览器本地存储权限')
 }
 
-async function applyCoords(latitude, longitude, source = '定位') {
-  const lat = Number(latitude)
-  const lng = Number(longitude)
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+/* WGS-84 → GCJ-02：腾讯地图要求 GCJ-02，浏览器定位返回 WGS-84 */
+const PI = Math.PI
+const EARTH_A = 6378245.0
+const EARTH_EE = 0.00669342162296594323
+
+function outOfChina(lng, lat) {
+  return lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271
+}
+
+function transformLat(x, y) {
+  let r = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x))
+  r += (20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2 / 3
+  r += (20 * Math.sin(y * PI) + 40 * Math.sin(y / 3 * PI)) * 2 / 3
+  r += (160 * Math.sin(y / 12 * PI) + 320 * Math.sin(y * PI / 30)) * 2 / 3
+  return r
+}
+
+function transformLng(x, y) {
+  let r = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x))
+  r += (20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2 / 3
+  r += (20 * Math.sin(x * PI) + 40 * Math.sin(x / 3 * PI)) * 2 / 3
+  r += (150 * Math.sin(x / 12 * PI) + 300 * Math.sin(x / 30 * PI)) * 2 / 3
+  return r
+}
+
+function wgs84ToGcj02(lng, lat) {
+  if (outOfChina(lng, lat)) return [lng, lat]
+  let dLat = transformLat(lng - 105, lat - 35)
+  let dLng = transformLng(lng - 105, lat - 35)
+  const radLat = lat / 180 * PI
+  let magic = Math.sin(radLat)
+  magic = 1 - EARTH_EE * magic * magic
+  const sqrtMagic = Math.sqrt(magic)
+  dLat = (dLat * 180) / ((EARTH_A * (1 - EARTH_EE)) / (magic * sqrtMagic) * PI)
+  dLng = (dLng * 180) / (EARTH_A / sqrtMagic * Math.cos(radLat) * PI)
+  return [lng + dLng, lat + dLat]
+}
+
+function jsonp(url, timeout = 12000) {
+  return new Promise((resolve, reject) => {
+    const cb = 'cb_' + Math.random().toString(36).slice(2)
+    const script = document.createElement('script')
+    const timer = setTimeout(() => {
+      cleanup()
+      reject(new Error('请求超时'))
+    }, timeout)
+
+    function cleanup() {
+      clearTimeout(timer)
+      script.remove()
+      delete window[cb]
+    }
+
+    window[cb] = (data) => {
+      cleanup()
+      resolve(data)
+    }
+    script.onerror = () => {
+      cleanup()
+      reject(new Error('请求失败'))
+    }
+    script.src = `${url}&callback=${cb}`
+    document.body.appendChild(script)
+  })
+}
+
+async function applyCoords(latitude, longitude, source = '定位', fromWgs84 = true) {
+  const originalLat = Number(latitude)
+  const originalLng = Number(longitude)
+  if (!Number.isFinite(originalLat) || !Number.isFinite(originalLng)) {
+    locating.value = false
     showToast('定位数据无效，请手动填写地址')
     return
   }
 
+  const [lng, lat] = fromWgs84
+    ? wgs84ToGcj02(originalLng, originalLat)
+    : [originalLng, originalLat]
+
   form.locationCoords = `${lat.toFixed(6)}, ${lng.toFixed(6)}`
-  form.locationAddress = '正在解析地址...'
+  form.locationAddress = '正在获取地址...'
   showToast(`${source}成功，正在获取地址`)
 
   try {
-    const response = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=zh-CN`
+    const data = await jsonp(
+      `https://apis.map.qq.com/ws/geocoder/v1/?location=${lat},${lng}&key=${QQ_MAP_KEY}&output=jsonp`
     )
-    const data = await response.json()
-    const address = data?.display_name || ''
-    form.locationAddress = address || '地址解析失败，请手动填写地址'
-    if (!form.pickupAddress && address) form.pickupAddress = address
-    showToast('地址已获取')
+    if (data?.status === 0 && data.result?.address) {
+      const address = data.result.address
+      form.locationAddress = address
+      if (!form.pickupAddress) form.pickupAddress = address
+      showToast('地址已获取')
+    } else {
+      form.locationAddress = '地址获取失败，请手动填写地址'
+      showToast(data?.message ? `地址获取失败：${data.message}` : '地址获取失败，请手动填写地址')
+    }
   } catch {
-    form.locationAddress = '地址解析失败，请手动填写地址'
-    showToast('地址解析失败，请手动填写地址')
+    form.locationAddress = '地址获取失败，请手动填写地址'
+    showToast('地址请求失败，请手动填写地址')
+  } finally {
+    locating.value = false
   }
+}
+
+const GEOLOCATION_ERRORS = {
+  1: '定位权限被拒绝',
+  2: '定位不可用',
+  3: '定位超时',
 }
 
 function fallbackGeolocation() {
   if (!navigator.geolocation) {
+    locating.value = false
     showToast('当前浏览器不支持定位，请手动填写地址')
     return
   }
   navigator.geolocation.getCurrentPosition(
     (position) => applyCoords(position.coords.latitude, position.coords.longitude),
-    () => showToast('定位失败，请手动填写地址'),
-    { enableHighAccuracy: true, timeout: 8000 }
+    (err) => {
+      locating.value = false
+      showToast(`${GEOLOCATION_ERRORS[err.code] || '定位失败'}，请手动填写地址`)
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
   )
 }
 
 function getLocation() {
+  if (locating.value) return
+  locating.value = true
+  form.locationAddress = '正在定位...'
+
   if (window.wx?.getLocation) {
     window.wx.getLocation({
       type: 'gcj02',
-      success: (res) => applyCoords(res.latitude, res.longitude, '微信地图定位'),
+      success: (res) => applyCoords(res.latitude, res.longitude, '微信地图定位', false),
       fail: fallbackGeolocation,
     })
     return
