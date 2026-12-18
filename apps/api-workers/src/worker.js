@@ -1,3 +1,4 @@
+import { cleanupExpiredFiles } from './cleanup.js'
 import { handleFiles } from './routes/files.js'
 import { handleInquiries } from './routes/inquiries.js'
 import { CORS_HEADERS, HttpError, json } from './http.js'
@@ -28,5 +29,9 @@ export default {
       console.error('[worker] 请求处理失败:', error)
       return json({ error: '服务器内部错误' }, 500)
     }
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(cleanupExpiredFiles(env))
   },
 }

@@ -60,16 +60,61 @@
         </div>
       </div>
 
+      <div class="setting-row">
+        <div class="setting-info">
+          <h3>文件列表显示天数</h3>
+          <p>
+            文件默认显示 <strong>{{ DEFAULT_SETTINGS.fileDisplayDays }} 天</strong>，到期后不再显示在首页列表中。到期前
+            <strong>{{ EXPIRY_WARNING_DAYS }} 天</strong> 打开页面会 Toast 提醒，并可回到本页修改。数据库会在 30 天后删除文件及其分块数据。
+          </p>
+        </div>
+        <div class="setting-control">
+          <div class="minutes-input">
+            <input
+              v-model.number="displayDays"
+              type="number"
+              :min="MIN_FILE_DISPLAY_DAYS"
+              :max="MAX_FILE_DISPLAY_DAYS"
+              step="1"
+              @keyup.enter="save"
+            />
+            <span>天</span>
+          </div>
+          <div class="preset-row">
+            <button
+              v-for="preset in displayPresets"
+              :key="preset"
+              type="button"
+              class="preset-btn"
+              :class="{ active: Number(displayDays) === preset }"
+              @click="displayDays = preset"
+            >
+              {{ preset }} 天
+            </button>
+          </div>
+          <label class="checkbox-row">
+            <input v-model="alwaysShowExpiryToast" type="checkbox" />
+            <span>总是显示到期 Toast（关闭后每天只提醒一次）</span>
+          </label>
+          <p class="range-tip">
+            可设置范围：{{ MIN_FILE_DISPLAY_DAYS }} ~ {{ MAX_FILE_DISPLAY_DAYS }} 天
+          </p>
+        </div>
+      </div>
+
       <div class="settings-actions">
         <button class="btn btn-primary" @click="save">保存设置</button>
         <button class="btn btn-plain" @click="resetDefault">
-          恢复默认（{{ DEFAULT_SETTINGS.autoSaveMinutes }} 分钟）
+          恢复默认（{{ DEFAULT_SETTINGS.autoSaveMinutes }} 分钟 / {{ DEFAULT_SETTINGS.fileDisplayDays }} 天）
         </button>
       </div>
 
       <div class="current-setting">
         <span class="current-label">当前生效设置</span>
-        <span class="current-value">每 {{ currentMinutes }} 分钟自动缓存一次本地数据</span>
+        <span class="current-value">
+          每 {{ currentMinutes }} 分钟自动缓存；文件显示 {{ currentDisplayDays }} 天；到期 Toast
+          {{ currentToastMode }}
+        </span>
       </div>
     </div>
 
@@ -96,25 +141,38 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   DEFAULT_SETTINGS,
+  EXPIRY_WARNING_DAYS,
   MAX_AUTO_SAVE_MINUTES,
+  MAX_FILE_DISPLAY_DAYS,
   MIN_AUTO_SAVE_MINUTES,
+  MIN_FILE_DISPLAY_DAYS,
   getSettings,
   saveSettings,
 } from '../utils/settings'
 import { clearAllDrafts, listDraftKeys } from '../utils/draft'
 
 const presets = [1, 2, 5, 10, 30]
+const displayPresets = [3, 7, 15, 30]
 
 const router = useRouter()
-const minutes = ref(getSettings().autoSaveMinutes)
-const currentMinutes = ref(getSettings().autoSaveMinutes)
+const initialSettings = getSettings()
+const minutes = ref(initialSettings.autoSaveMinutes)
+const displayDays = ref(initialSettings.fileDisplayDays)
+const alwaysShowExpiryToast = ref(initialSettings.alwaysShowExpiryToast)
+const currentMinutes = ref(initialSettings.autoSaveMinutes)
+const currentDisplayDays = ref(initialSettings.fileDisplayDays)
+const currentAlwaysShowExpiryToast = ref(initialSettings.alwaysShowExpiryToast)
 const draftCount = ref(listDraftKeys().length)
 const toast = ref('')
 let toastTimer = null
+
+const currentToastMode = computed(() =>
+  currentAlwaysShowExpiryToast.value ? '总是显示' : '每天一次'
+)
 
 function showToast(message) {
   toast.value = message
@@ -134,11 +192,30 @@ function save() {
     showToast(`请输入 ${MIN_AUTO_SAVE_MINUTES} ~ ${MAX_AUTO_SAVE_MINUTES} 之间的分钟数`)
     return
   }
+
+  const days = Number(displayDays.value)
+  if (
+    !Number.isInteger(days) ||
+    days < MIN_FILE_DISPLAY_DAYS ||
+    days > MAX_FILE_DISPLAY_DAYS
+  ) {
+    showToast(`请输入 ${MIN_FILE_DISPLAY_DAYS} ~ ${MAX_FILE_DISPLAY_DAYS} 之间的天数`)
+    return
+  }
+
   try {
-    const saved = saveSettings({ autoSaveMinutes: value })
+    const saved = saveSettings({
+      autoSaveMinutes: value,
+      fileDisplayDays: days,
+      alwaysShowExpiryToast: alwaysShowExpiryToast.value,
+    })
     minutes.value = saved.autoSaveMinutes
+    displayDays.value = saved.fileDisplayDays
+    alwaysShowExpiryToast.value = saved.alwaysShowExpiryToast
     currentMinutes.value = saved.autoSaveMinutes
-    showToast(`设置已保存：每 ${saved.autoSaveMinutes} 分钟自动缓存一次`)
+    currentDisplayDays.value = saved.fileDisplayDays
+    currentAlwaysShowExpiryToast.value = saved.alwaysShowExpiryToast
+    showToast(`设置已保存：文件显示 ${saved.fileDisplayDays} 天`)
   } catch {
     showToast('保存失败，请检查浏览器本地存储权限')
   }
@@ -146,6 +223,8 @@ function save() {
 
 function resetDefault() {
   minutes.value = DEFAULT_SETTINGS.autoSaveMinutes
+  displayDays.value = DEFAULT_SETTINGS.fileDisplayDays
+  alwaysShowExpiryToast.value = DEFAULT_SETTINGS.alwaysShowExpiryToast
   save()
 }
 
@@ -318,6 +397,21 @@ function goHome() {
 .range-tip {
   font-size: 12px;
   color: #9ca3af;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #4b5563;
+  cursor: pointer;
+}
+
+.checkbox-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
 }
 
 .settings-actions {

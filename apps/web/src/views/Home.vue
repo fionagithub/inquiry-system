@@ -78,6 +78,16 @@
       />
     </div>
 
+    <div v-if="intentForm" class="intent-banner">
+      <div>
+        <strong>已填写加工意向</strong>
+        <span>{{ intentSummary }}</span>
+      </div>
+      <button class="btn btn-plain btn-sm" type="button" @click="router.push({ name: 'intent' })">
+        编辑意向
+      </button>
+    </div>
+
     <!-- 标签页 -->
     <div class="tab-bar">
       <button class="tab-btn" :class="{ active: tab === 'guide' }" @click="tab = 'guide'">
@@ -120,7 +130,7 @@
         <p>{{ loadError }}</p>
         <button class="btn btn-primary" @click="loadList()">重新加载</button>
       </div>
-      <div v-else-if="!files.length" class="state-box">
+      <div v-else-if="!visibleFiles.length" class="state-box">
         <p>还没有上传记录，点击上方「上传附件」开始上传文件或图片吧。</p>
       </div>
       <div v-else class="table-scroll">
@@ -139,7 +149,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="file in files" :key="file.id" class="file-row" @click="openDetail(file)">
+            <tr v-for="file in visibleFiles" :key="file.id" class="file-row" @click="openDetail(file)">
               <td>
                 <div class="type-cell">
                   <span class="file-icon small" :class="`type-${file.category}`">
@@ -153,6 +163,7 @@
                   {{ file.originalName }}
                 </button>
                 <span v-if="file.rowCount" class="sub-info">{{ file.rowCount }} 条数据</span>
+                <span v-if="isExpiring(file)" class="sub-info expiry-info">即将隐藏</span>
               </td>
               <td class="nowrap">{{ formatSize(file.size) }}</td>
               <td class="nowrap">{{ file.downloadCount ?? 0 }}</td>
@@ -211,9 +222,14 @@ import {
   detectCategory,
   formatSize,
   formatTime,
+  isFileExpiringSoon,
+  isFileVisible,
 } from '../utils/file'
+import { EXPIRY_WARNING_DAYS, getSettings } from '../utils/settings'
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024
+const EXPIRY_TOAST_KEY = 'inquiry-expiry-toast-date'
+const INTENT_STORAGE_KEY = 'cnc-intent-form'
 
 const router = useRouter()
 
@@ -227,15 +243,39 @@ const dragging = ref(false)
 const tab = ref('recent')
 const featuredId = ref(null)
 const toast = ref('')
+const settings = getSettings()
+const displayDays = ref(settings.fileDisplayDays)
+const alwaysShowExpiryToast = ref(settings.alwaysShowExpiryToast)
+const intentForm = ref(null)
 let toastTimer = null
 
+const intentSummary = computed(() => {
+  const data = intentForm.value
+  if (!data) return ''
+  const parts = []
+  if (data.materialProvided) parts.push(`来料加工：${data.materialProvided}`)
+  if (data.leadTime) parts.push(`交期：${data.leadTime}`)
+  if (data.contactName) parts.push(`联系人：${data.contactName}`)
+  return parts.join(' · ') || '已保存意向信息，未填写具体字段'
+})
+
+const visibleFiles = computed(() =>
+  files.value.filter((file) => isFileVisible(file, displayDays.value))
+)
+
+const expiringFiles = computed(() =>
+  visibleFiles.value.filter((file) =>
+    isFileExpiringSoon(file, displayDays.value, EXPIRY_WARNING_DAYS)
+  )
+)
+
 const featuredFile = computed(() => {
-  if (!files.value.length) return null
+  if (!visibleFiles.value.length) return null
   if (featuredId.value != null) {
-    const hit = files.value.find((item) => item.id === featuredId.value)
+    const hit = visibleFiles.value.find((item) => item.id === featuredId.value)
     if (hit) return hit
   }
-  return files.value[0]
+  return visibleFiles.value[0]
 })
 
 const preview = computed(() => {
@@ -258,12 +298,12 @@ const preview = computed(() => {
   return null
 })
 
-function showToast(message) {
+function showToast(message, duration = 2200) {
   toast.value = message
   if (toastTimer) clearTimeout(toastTimer)
   toastTimer = setTimeout(() => {
     toast.value = ''
-  }, 2200)
+  }, duration)
 }
 
 function getErrorMessage(err, fallback) {
@@ -283,6 +323,29 @@ async function loadList(silent = false) {
   } finally {
     if (!silent) loading.value = false
   }
+}
+
+function isExpiring(file) {
+  return isFileExpiringSoon(file, displayDays.value, EXPIRY_WARNING_DAYS)
+}
+
+function notifyExpiringFiles() {
+  if (!expiringFiles.value.length) return
+
+  if (!alwaysShowExpiryToast.value) {
+    const today = new Date().toISOString().slice(0, 10)
+    try {
+      if (localStorage.getItem(EXPIRY_TOAST_KEY) === today) return
+      localStorage.setItem(EXPIRY_TOAST_KEY, today)
+    } catch {
+      // localStorage 不可用时仍然显示本次提醒
+    }
+  }
+
+  showToast(
+    `${expiringFiles.value.length} 个文件将在 ${EXPIRY_WARNING_DAYS} 天内从列表隐藏，可在系统设置中修改显示天数`,
+    6000
+  )
 }
 
 function openPicker() {
@@ -403,8 +466,19 @@ async function removeFile(file) {
   }
 }
 
-onMounted(() => {
-  loadList()
+function loadIntent() {
+  try {
+    const raw = localStorage.getItem(INTENT_STORAGE_KEY)
+    intentForm.value = raw ? JSON.parse(raw) : null
+  } catch {
+    intentForm.value = null
+  }
+}
+
+onMounted(async () => {
+  loadIntent()
+  await loadList()
+  notifyExpiringFiles()
 })
 </script>
 
@@ -413,6 +487,30 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.intent-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #eef4ff;
+  border: 1px solid #d9e6ff;
+  color: #374151;
+  font-size: 13px;
+}
+
+.intent-banner strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #1f2937;
+}
+
+.intent-banner span {
+  color: #6b7280;
 }
 
 .upload-panel {
@@ -635,6 +733,11 @@ onMounted(() => {
   margin-top: 3px;
   color: #9ca3af;
   font-size: 12px;
+}
+
+.expiry-info {
+  color: #d97706;
+  font-weight: 600;
 }
 
 .nowrap {

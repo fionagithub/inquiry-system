@@ -1,39 +1,63 @@
-const SETTINGS_KEY = 'inquiry-system:settings'
+const SETTINGS_KEY = 'inquiry-system-settings'
 
-export const DEFAULT_SETTINGS = { autoSaveMinutes: 2 }
-export const MIN_AUTO_SAVE_MINUTES = 0.1
-export const MAX_AUTO_SAVE_MINUTES = 120
+export const DEFAULT_SETTINGS = {
+  autoSaveMinutes: 2,
+  fileDisplayDays: 7,
+  alwaysShowExpiryToast: true,
+}
 
-function normalizeMinutes(value, fallback = DEFAULT_SETTINGS.autoSaveMinutes) {
-  const num = Number(value)
-  if (!Number.isFinite(num)) return fallback
-  const clamped = Math.min(Math.max(num, MIN_AUTO_SAVE_MINUTES), MAX_AUTO_SAVE_MINUTES)
-  return Math.round(clamped * 100) / 100
+export const MIN_AUTO_SAVE_MINUTES = 0.5
+export const MAX_AUTO_SAVE_MINUTES = 30
+export const MIN_FILE_DISPLAY_DAYS = 1
+export const MAX_FILE_DISPLAY_DAYS = 30
+export const EXPIRY_WARNING_DAYS = 2
+
+function clampNumber(value, min, max, fallback) {
+  const number = Number(value)
+  if (!Number.isFinite(number)) return fallback
+  return Math.min(max, Math.max(min, number))
+}
+
+function normalizeSettings(value = {}) {
+  const autoSaveMinutes = clampNumber(
+    value.autoSaveMinutes,
+    MIN_AUTO_SAVE_MINUTES,
+    MAX_AUTO_SAVE_MINUTES,
+    DEFAULT_SETTINGS.autoSaveMinutes
+  )
+
+  const fileDisplayDays = Math.round(
+    clampNumber(
+      value.fileDisplayDays,
+      MIN_FILE_DISPLAY_DAYS,
+      MAX_FILE_DISPLAY_DAYS,
+      DEFAULT_SETTINGS.fileDisplayDays
+    )
+  )
+
+  return {
+    autoSaveMinutes,
+    fileDisplayDays,
+    alwaysShowExpiryToast: value.alwaysShowExpiryToast !== false,
+  }
 }
 
 export function getSettings() {
   try {
-    const raw = window.localStorage.getItem(SETTINGS_KEY)
+    const raw = localStorage.getItem(SETTINGS_KEY)
     if (!raw) return { ...DEFAULT_SETTINGS }
-    const parsed = JSON.parse(raw)
-    return { autoSaveMinutes: normalizeMinutes(parsed?.autoSaveMinutes) }
+    return normalizeSettings(JSON.parse(raw))
   } catch {
     return { ...DEFAULT_SETTINGS }
   }
 }
 
 export function saveSettings(patch = {}) {
-  const current = getSettings()
-  const next = {
-    ...current,
-    ...patch,
-    autoSaveMinutes: normalizeMinutes(patch.autoSaveMinutes ?? current.autoSaveMinutes),
+  try {
+    const next = normalizeSettings({ ...getSettings(), ...patch })
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(next))
+    return next
+  } catch {
+    return getSettings()
   }
-  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(next))
-  return next
-}
-
-export function getAutoSaveIntervalMs() {
-  const { autoSaveMinutes } = getSettings()
-  return Math.max(autoSaveMinutes, MIN_AUTO_SAVE_MINUTES) * 60 * 1000
 }

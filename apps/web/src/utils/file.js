@@ -66,6 +66,29 @@ export function formatTime(value) {
   )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 
+export const DAY_MS = 24 * 60 * 60 * 1000
+
+export function getFileCreatedTime(file) {
+  const time = new Date(file?.createdAt).getTime()
+  return Number.isFinite(time) ? time : null
+}
+
+export function getFileRemainingDays(file, displayDays) {
+  const createdAt = getFileCreatedTime(file)
+  if (createdAt == null) return null
+  return (createdAt + Number(displayDays) * DAY_MS - Date.now()) / DAY_MS
+}
+
+export function isFileVisible(file, displayDays) {
+  const remaining = getFileRemainingDays(file, displayDays)
+  return remaining == null || remaining > 0
+}
+
+export function isFileExpiringSoon(file, displayDays, warningDays) {
+  const remaining = getFileRemainingDays(file, displayDays)
+  return remaining != null && remaining > 0 && remaining <= Number(warningDays)
+}
+
 export async function copyText(text) {
   try {
     if (navigator.clipboard && window.isSecureContext) {

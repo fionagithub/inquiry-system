@@ -1,3 +1,4 @@
+import { cleanupExpiredFiles } from '../cleanup.js'
 import { CACHE_KEYS, cacheDelete, cacheGet, cacheSet } from '../cache.js'
 import { mapFileList, parseJsonArray, serializeFile } from '../db.js'
 import { HttpError, binary, json, parseId, readJson } from '../http.js'
@@ -227,6 +228,8 @@ async function uploadFile(request, env) {
 }
 
 async function listFiles(env) {
+  await cleanupExpiredFiles(env)
+
   const cached = await cacheGet(env, CACHE_KEYS.files)
   if (cached) return json(cached)
 

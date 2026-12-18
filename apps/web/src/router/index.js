@@ -1,12 +1,25 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Home from '../views/Home.vue'
+import Guide from '../views/Guide.vue'
 
 const routes = [
   {
     path: '/',
+    name: 'guide',
+    component: Guide,
+    meta: { title: '开始使用' },
+  },
+  {
+    path: '/upload',
     name: 'home',
     component: Home,
-    meta: { title: '首页' },
+    meta: { title: '上传文件' },
+  },
+  {
+    path: '/intent',
+    name: 'intent',
+    component: () => import('../views/IntentForm.vue'),
+    meta: { title: '加工意向' },
   },
   {
     path: '/files/:id',
@@ -19,6 +32,10 @@ const routes = [
     name: 'settings',
     component: () => import('../views/Settings.vue'),
     meta: { title: '系统设置' },
+  },
+  {
+    path: '/home',
+    redirect: '/upload',
   },
   {
     path: '/:pathMatch(.*)*',
