@@ -23,6 +23,7 @@ inquiry-system/
 │   │   │       └── [[path]].js    # Pages Function：/api/* 代理到 Workers
 │   │   ├── public/
 │   │   │   ├── _routes.json       # Pages Functions 路由配置，必须包含 version: 1
+│   │   │   ├── _redirects         # SPA 路由回退，确保 /files/:id 可直接打开
 │   │   │   ├── _headers           # 首页禁用 CDN 缓存
 │   │   │   ├── manifest.json      # PWA/添加到主屏幕配置
 │   │   │   ├── favicon.ico / favicon-16x16.png / favicon-32x32.png
