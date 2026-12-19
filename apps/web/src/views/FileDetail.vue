@@ -1528,6 +1528,7 @@ onBeforeUnmount(() => {
 }
 
 .record-card {
+  position: relative;
   background: #fff;
   border: 1px solid #edf1f7;
   border-radius: 12px;
@@ -1541,7 +1542,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 11px 14px;
+  padding: 11px 38px 11px 14px;
   background: linear-gradient(135deg, #2f7bff, #4f9bff);
   color: #fff;
 }
@@ -1621,19 +1622,23 @@ onBeforeUnmount(() => {
 }
 
 .card-del {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 2;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 18px;
+  height: 17px;
   border: none;
   background: transparent;
   color: #fff;
   border-radius: 50%;
   padding: 0;
   cursor: pointer;
-  opacity: 0.85;
+  opacity: 0.9;
   transition: background 0.15s, opacity 0.15s;
 }
 
@@ -1747,6 +1752,7 @@ onBeforeUnmount(() => {
   width: 22px;
   height: 22px;
   border: none;
+  opacity: 0.5;
   background: transparent;
   color: #b7c0cf;
   border-radius: 50%;
