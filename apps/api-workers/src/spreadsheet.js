@@ -110,12 +110,15 @@ function roundAmount(value) {
   return Math.round((value + Number.EPSILON) * 100) / 100
 }
 
+/* 只在生成下载 / 导出的本地文件时追加合计行；平台文件数据保持原样 */
 export function buildTableWithTotal(columns, rows) {
   const cols = (Array.isArray(columns) ? columns : []).map(String)
   const source = Array.isArray(rows) ? rows : []
-  if (!cols.length) return { rows: source, total: null }
+  const exportCols = cols.filter((col) => columnKind(col) !== 'total')
+  const base = { columns: exportCols, rows: source, total: null }
+  if (!exportCols.length) return base
 
-  const amountCol = cols.find((col) => columnKind(col) === 'amount')
+  const amountCol = exportCols.find((col) => columnKind(col) === 'amount')
   const totalCols = cols.filter((col) => columnKind(col) === 'total')
   const quantityCol = cols.find((col) => columnKind(col) === 'quantity')
   const priceCol = cols.find((col) => columnKind(col) === 'price')
@@ -123,14 +126,19 @@ export function buildTableWithTotal(columns, rows) {
   let sum = 0
   let found = false
   const prepared = source.map((row) => {
-    const next = { ...row }
+    const next = {}
+    exportCols.forEach((col) => {
+      next[col] = row?.[col] ?? ''
+    })
     let amount = amountCol ? toNumber(row?.[amountCol]) : null
     if (amount === null && quantityCol && priceCol) {
       const quantity = toNumber(row?.[quantityCol])
       const price = toNumber(row?.[priceCol])
       if (quantity !== null && price !== null) amount = roundAmount(quantity * price)
     }
-    if (amount !== null && amountCol && (row?.[amountCol] === '' || row?.[amountCol] == null)) {
+    const rawAmount = amountCol ? row?.[amountCol] : null
+    const isFormula = typeof rawAmount === 'string' && rawAmount.trim().startsWith('=')
+    if (amount !== null && amountCol && (isFormula || rawAmount === '' || rawAmount == null)) {
       next[amountCol] = amount
     }
     if (amount !== null) {
@@ -152,18 +160,21 @@ export function buildTableWithTotal(columns, rows) {
       }
     }
   }
-  if (total === null || !(amountCol || totalCols.length)) return { rows: prepared, total: null }
+  if (total === null || !(amountCol || totalCols.length)) {
+    return { columns: exportCols, rows: prepared, total: null }
+  }
+
+  const valueCol = amountCol || exportCols[exportCols.length - 1]
+  const valueIndex = exportCols.indexOf(valueCol)
+  if (valueIndex <= 0) return { columns: exportCols, rows: prepared, total: null }
 
   const summaryRow = {}
-  cols.forEach((col) => {
+  exportCols.forEach((col) => {
     summaryRow[col] = ''
   })
-  summaryRow[cols[0]] = '合计'
-  if (amountCol) summaryRow[amountCol] = total
-  totalCols.forEach((col) => {
-    summaryRow[col] = total
-  })
-  return { rows: [...prepared, summaryRow], total }
+  summaryRow[exportCols[valueIndex - 1]] = '合计'
+  summaryRow[valueCol] = total
+  return { columns: exportCols, rows: [...prepared, summaryRow], total }
 }
 
 export function buildWorkbookBuffer(columns, rows, sheetName = 'Sheet1') {

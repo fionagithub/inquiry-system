@@ -142,12 +142,12 @@
             <tr>
               <th>类型</th>
               <th>名称</th>
+              <th>操作</th>
               <th>大小</th>
                <!--   <th>自动回复</th>
               <th>小程序路径</th>
               <th>直达链接</th> -->
               <th>时间</th>
-              <th>操作</th>
             </tr>
           </thead>
           <tbody>
@@ -225,6 +225,19 @@
                 <span v-if="file.rowCount" class="sub-info">{{ file.rowCount }} 条数据</span>
                 <span v-if="isExpiring(file)" class="sub-info expiry-info">即将隐藏</span>
               </td>
+              <td>
+                <div class="row-actions">
+                  <div class="download-dropdown">
+                    <button
+                      class="mini-btn blue"
+                      @click.stop="toggleDownloadMenu(file, $event)"
+                    >
+                      下载 <span class="caret">▾</span>
+                    </button>
+                  </div>
+                  <button class="mini-btn red" @click.stop="removeFile(file)">删除</button>
+                </div>
+              </td>
               <td class="nowrap">{{ formatSize(file.size) }}</td>
                  <!--    <td>
                 <button
@@ -251,19 +264,6 @@
                 </button>
               </td> -->
               <td class="nowrap time-cell">{{ formatTime(file.createdAt) }}</td>
-              <td>
-                <div class="row-actions">
-                  <div class="download-dropdown">
-                    <button
-                      class="mini-btn blue"
-                      @click.stop="toggleDownloadMenu(file, $event)"
-                    >
-                      下载 <span class="caret">▾</span>
-                    </button>
-                  </div>
-                  <button class="mini-btn red" @click.stop="removeFile(file)">删除</button>
-                </div>
-              </td>
             </tr>
           </tbody>
         </table>

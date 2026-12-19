@@ -111,6 +111,9 @@
             <button class="btn btn-success btn-sm" type="button" :disabled="exporting" @click="exportExcel">
               {{ exporting ? '导出中...' : '导出Excel' }}
             </button>
+              <button class="btn btn-plain btn-sm" type="button" :disabled="saving" @click="addTotal">
+                {{ saving ? '生成中...' : '合计' }}
+              </button>
             <div class="download-dropdown">
               <button
                 class="btn btn-plain btn-sm"
@@ -120,6 +123,11 @@
                 下载 <span class="caret">▾</span>
               </button>
             </div>
+          </div>
+          
+          <div v-if="showTotalBar" class="card-total-bar">
+            <span class="card-total-label">{{ totalBarLabel }}</span>
+            <span class="card-total-value">{{ cardTotal === null ? '—' : cardTotal }}</span>
           </div>
         </div>
 
@@ -153,10 +161,7 @@
           <div class="card-toolbar">
             <span>卡片视图 · 字段名可直接修改</span>
             <div class="card-toolbar-actions">
-              <button class="btn btn-plain btn-sm" type="button" :disabled="saving" @click="addTotal">
-                {{ saving ? '生成中...' : '＋ 新增合计' }}
-              </button>
-              <button class="btn btn-plain btn-sm" type="button" @click="addColumn">＋ 新增字段</button>
+              <button class="btn btn-plain btn-sm" type="button" @click="addColumn"> 新增表字段</button>
             </div>
           </div>
           <div class="card-grid">
@@ -219,10 +224,6 @@
             </div>
           </div>
 
-          <div v-if="showTotalBar" class="card-total-bar">
-            <span class="card-total-label">{{ totalBarLabel }}</span>
-            <span class="card-total-value">{{ cardTotal === null ? '—' : cardTotal }}</span>
-          </div>
         </template>
       </template>
 
@@ -317,6 +318,7 @@ const spreadsheetRef = ref(null)
 const viewMode = ref('table')
 const keyword = ref('')
 const downloadMenu = ref(null)
+const totalEnabled = ref(false)
 
 let spreadsheet = null
 let toastTimer = null
@@ -467,10 +469,13 @@ function computedTotal() {
   return found ? roundAmount(sum) : null
 }
 
-const showTotalBar = computed(() => totalColumns.value.length > 0)
-const totalBarLabel = computed(() =>
-  totalColumns.value.length ? totalColumns.value.join(' / ') : '合计'
-)
+/* 合计只记在本地：平台文件数据不新增合计字段 / 合计行 */
+function totalStorageKey(id) {
+  return `cnc-file-total-enabled:${id}`
+}
+
+const showTotalBar = computed(() => totalEnabled.value)
+const totalBarLabel = computed(() => '合计')
 
 const cardTotal = computed(() => {
   let sum = 0
@@ -530,6 +535,35 @@ function backfillComputedValues() {
     })
   }
   recomputeFormulaValues()
+}
+
+/* 数量 / 单价变化时重算金额，并把结果写回在线 Excel，保证两端数据一致 */
+function refreshAmounts() {
+  const amount = amountColumn.value
+  if (!amount) return []
+  const ci = columns.value.indexOf(amount)
+  if (ci < 0) return []
+  const changes = []
+  rows.value.forEach((row, rowIndex) => {
+    if (sheetFormulas[`${rowIndex + 1}:${ci}`]) return
+    const value = computedAmount(row)
+    if (value === null || String(row?.[amount] ?? '') === String(value)) return
+    row[amount] = value
+    changes.push({ ri: rowIndex + 1, ci, value })
+  })
+  return changes
+}
+
+function pushSheetChanges(changes) {
+  if (!spreadsheet || !changes.length) return
+  syncingSheet = true
+  try {
+    spreadsheet.loadData(
+      toSheetData(columns.value, rows.value, file.value?.sheetName || 'Sheet1', sheetFormulas)
+    )
+  } finally {
+    syncingSheet = false
+  }
 }
 
 let lastFormulaWarning = { message: '', time: 0 }
@@ -602,6 +636,7 @@ function updateCell(rowIndex, col, raw) {
   const colIndex = columns.value.indexOf(col)
   const key = `${rowIndex + 1}:${colIndex}`
 
+  const driverChanged = col === quantityColumn.value || col === priceColumn.value
   if (text.startsWith('=')) {
     sheetFormulas[key] = text
     row[col] = evaluateModelFormula(text, columns.value, rows.value)
@@ -611,6 +646,7 @@ function updateCell(rowIndex, col, raw) {
     checkFormulaValue(row, col, raw)
   }
   recomputeFormulaValues()
+  if (driverChanged) pushSheetChanges(refreshAmounts())
   dirty.value = true
 }
 
@@ -674,31 +710,22 @@ function addColumn() {
   showToast('已新增一列，字段名可直接修改')
 }
 
-async function addTotal() {
-  if (saving.value) return
-  const total = cardTotal.value
-  if (total === null) {
+function addTotal() {
+  if (totalEnabled.value) {
+    showToast('合计已显示，下载文件 / 图片时自动生成合计行')
+    return
+  }
+  if (cardTotal.value === null) {
     showToast('暂无可汇总的金额数据')
     return
   }
-  let col = totalColumn.value
-  if (!col) {
-    if (columns.value.length >= 200) {
-      showToast('最多支持 200 列')
-      return
-    }
-    appendColumn(makeUniqueColumnName('合计'))
-    col = totalColumn.value
+  totalEnabled.value = true
+  try {
+    localStorage.setItem(totalStorageKey(fileId.value), '1')
+  } catch {
+    // 本地存储不可用时仅当前页面显示
   }
-  const last = rows.value[rows.value.length - 1]
-  if (last && String(last[col] ?? '') === String(total)) {
-    showToast('合计已生成，见卡片视图最下方')
-    return
-  }
-  if (last) last[col] = total
-  dirty.value = true
-  await saveFile()
-  if (!dirty.value) showToast('合计已写入文件与表单，重新打开仍会显示')
+  showToast('合计已显示，下载文件 / 图片时自动生成合计行')
 }
 
 function renameColumn(oldCol, event) {
@@ -798,6 +825,12 @@ function initSpreadsheet() {
 
 function syncFromSpreadsheet(force = false) {
   if (!spreadsheet) return
+  const qtyCol = quantityColumn.value
+  const priceCol = priceColumn.value
+  const before = rows.value.map((row) => [
+    String(row?.[qtyCol] ?? ''),
+    String(row?.[priceCol] ?? ''),
+  ])
   const data = fromSheetData(spreadsheet.getData())
   /* 编辑过程中的 change 事件偶尔是中间态，避免把共享数据压缩掉 */
   if (!force && data.rows.length < rows.value.length) return
@@ -805,6 +838,11 @@ function syncFromSpreadsheet(force = false) {
   rows.value = data.rows
   sheetFormulas = data.formulas
   backfillComputedValues()
+  const driverChanged = data.rows.some((row, index) =>
+    String(row?.[qtyCol] ?? '') !== (before[index]?.[0] ?? '') ||
+    String(row?.[priceCol] ?? '') !== (before[index]?.[1] ?? '')
+  )
+  if (driverChanged) pushSheetChanges(refreshAmounts())
 }
 
 function switchView(mode) {
@@ -827,6 +865,11 @@ async function loadDetail() {
   dirty.value = false
   viewMode.value = 'table'
   keyword.value = ''
+  try {
+    totalEnabled.value = localStorage.getItem(totalStorageKey(fileId.value)) === '1'
+  } catch {
+    totalEnabled.value = false
+  }
   try {
     const data = await request.get(`/files/${fileId.value}`)
     const cols = Array.isArray(data.columns) ? data.columns : []

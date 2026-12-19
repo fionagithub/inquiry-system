@@ -361,8 +361,8 @@ async function exportFile(env, id) {
   const rows = parseJsonArray(row.rows_json)
   if (!columns.length) throw new HttpError('该文件没有可导出的表格数据', 400)
 
-  const { rows: exportRows } = buildTableWithTotal(columns, rows)
-  const buffer = buildWorkbookBuffer(columns, exportRows, row.sheet_name || 'Sheet1')
+  const exportData = buildTableWithTotal(columns, rows)
+  const buffer = buildWorkbookBuffer(exportData.columns, exportData.rows, row.sheet_name || 'Sheet1')
   const exportName = `${stripExtension(row.original_name)}.xlsx`
   return binary(buffer, {
     'Content-Type': XLSX_MIME,
@@ -380,8 +380,8 @@ async function downloadFile(env, id) {
   let downloadName = row.original_name
   if (columns.length) {
     const rows = parseJsonArray(row.rows_json)
-    const { rows: withTotal } = buildTableWithTotal(columns, rows)
-    buffer = buildWorkbookBuffer(columns, withTotal, row.sheet_name || 'Sheet1')
+    const downloadData = buildTableWithTotal(columns, rows)
+    buffer = buildWorkbookBuffer(downloadData.columns, downloadData.rows, row.sheet_name || 'Sheet1')
     mimeType = XLSX_MIME
     downloadName = `${stripExtension(row.original_name)}.xlsx`
   } else {

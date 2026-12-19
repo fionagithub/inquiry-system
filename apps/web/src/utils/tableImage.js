@@ -36,26 +36,38 @@ function roundAmount(value) {
   return Math.round((value + Number.EPSILON) * 100) / 100
 }
 
+/* 图片里删除最右侧的合计列，只在最后一行生成一条合计记录 */
 export function buildTableWithTotal(columns, rows) {
   const cols = (Array.isArray(columns) ? columns : []).map(String)
   const source = Array.isArray(rows) ? rows : []
-  const amountCols = cols.filter((col) => columnKind(col) === 'amount')
+  const exportCols = cols.filter((col) => columnKind(col) !== 'total')
+  const base = { columns: exportCols, rows: source, summaryRow: null, total: null }
+  if (!exportCols.length) return base
+
+  const amountCol = exportCols.find((col) => columnKind(col) === 'amount')
   const totalCols = cols.filter((col) => columnKind(col) === 'total')
-  const amountCol = amountCols[0]
-  const quantityCol = cols.find((col) => columnKind(col) === 'quantity')
-  const priceCol = cols.find((col) => columnKind(col) === 'price')
+  const quantityCol = exportCols.find((col) => columnKind(col) === 'quantity')
+  const priceCol = exportCols.find((col) => columnKind(col) === 'price')
+  const dataRows = source.filter(
+    (row) => !/^(合计|总计|小计|汇总)/.test(String(row?.[exportCols[0]] ?? '').trim())
+  )
 
   let sum = 0
   let found = false
-  const prepared = source.map((row) => {
-    const next = { ...row }
+  const prepared = dataRows.map((row) => {
+    const next = {}
+    exportCols.forEach((col) => {
+      next[col] = row?.[col] ?? ''
+    })
     let amount = amountCol ? toNumber(row?.[amountCol]) : null
     if (amount === null && quantityCol && priceCol) {
       const quantity = toNumber(row?.[quantityCol])
       const price = toNumber(row?.[priceCol])
       if (quantity !== null && price !== null) amount = roundAmount(quantity * price)
     }
-    if (amount !== null && amountCol && (row?.[amountCol] === '' || row?.[amountCol] == null)) {
+    const rawAmount = amountCol ? row?.[amountCol] : null
+    const isFormula = typeof rawAmount === 'string' && rawAmount.trim().startsWith('=')
+    if (amount !== null && amountCol && (isFormula || rawAmount === '' || rawAmount == null)) {
       next[amountCol] = amount
     }
     if (amount !== null) {
@@ -67,7 +79,7 @@ export function buildTableWithTotal(columns, rows) {
 
   let total = found ? roundAmount(sum) : null
   if (total === null) {
-    for (let index = source.length - 1; index >= 0; index--) {
+    for (let index = source.length - 1; index >= 0 && total === null; index--) {
       for (const col of totalCols) {
         const value = toNumber(source[index]?.[col])
         if (value !== null) {
@@ -75,23 +87,20 @@ export function buildTableWithTotal(columns, rows) {
           break
         }
       }
-      if (total !== null) break
     }
   }
   if (total === null || !(amountCol || totalCols.length)) {
-    return { rows: prepared, summaryRow: null, total: null }
+    return { columns: exportCols, rows: prepared, summaryRow: null, total: null }
   }
 
+  const valueCol = amountCol || exportCols[exportCols.length - 1]
   const summaryRow = {}
-  cols.forEach((col) => {
+  exportCols.forEach((col) => {
     summaryRow[col] = ''
   })
-  summaryRow[cols[0]] = '合计'
-  if (amountCol) summaryRow[amountCol] = total
-  totalCols.forEach((col) => {
-    summaryRow[col] = total
-  })
-  return { rows: prepared, summaryRow, total }
+  summaryRow[exportCols[0]] = '合计'
+  summaryRow[valueCol] = total
+  return { columns: exportCols, rows: prepared, summaryRow, total }
 }
 
 function cellText(row, col) {
@@ -114,9 +123,8 @@ function drawText(ctx, text, x, width, y, height, align, font, color) {
 }
 
 export function renderTableImageBlob(columns, rows) {
-  const cols = (Array.isArray(columns) ? columns : []).map(String)
+  const { columns: cols, rows: prepared, summaryRow } = buildTableWithTotal(columns, rows)
   if (!cols.length) return Promise.reject(new Error('没有可生成图片的表格数据'))
-  const { rows: prepared, summaryRow } = buildTableWithTotal(cols, rows)
   const limited = prepared.length > MAX_ROWS
   const dataRows = limited ? prepared.slice(0, MAX_ROWS) : [...prepared]
   if (summaryRow) dataRows.push(summaryRow)
