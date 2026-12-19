@@ -954,7 +954,7 @@ onBeforeUnmount(() => {
 
 .upload-table {
   width: 100%;
-  min-width: 980px;
+  min-width: 480px;
   border-collapse: collapse;
   font-size: 13px;
 }

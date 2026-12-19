@@ -125,11 +125,11 @@
             </div>
           </div>
           
+        </div>
           <div v-if="showTotalBar" class="card-total-bar">
             <span class="card-total-label">{{ totalBarLabel }}</span>
             <span class="card-total-value">{{ cardTotal === null ? '—' : cardTotal }}</span>
           </div>
-        </div>
 
         <div class="result-bar">
           <span>
