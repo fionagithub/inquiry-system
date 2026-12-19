@@ -83,6 +83,89 @@ export function parseSpreadsheet(arrayBuffer, filename) {
   return { sheetName, columns, rows }
 }
 
+const FIELD_WORDS = {
+  total: ['总计', '合计', '汇总', '总额', '共计', '总和', '总数', '累计', '小计', '合共', '总金额', '总价', '全额'],
+  amount: ['金额', '价款', '费用', '价钱'],
+  quantity: ['数量', '件数', '个数', '数目'],
+  price: ['单价', '价格', '售价', '单位价'],
+}
+
+function columnKind(col) {
+  const name = String(col ?? '')
+  for (const [kind, words] of Object.entries(FIELD_WORDS)) {
+    if (words.some((word) => name.includes(word))) return kind
+  }
+  return ''
+}
+
+function toNumber(value) {
+  if (value === '' || value === null || value === undefined) return null
+  const text = String(value).trim()
+  if (!text || !/^-?\d+(\.\d+)?$/.test(text)) return null
+  const num = Number(text)
+  return Number.isFinite(num) ? num : null
+}
+
+function roundAmount(value) {
+  return Math.round((value + Number.EPSILON) * 100) / 100
+}
+
+export function buildTableWithTotal(columns, rows) {
+  const cols = (Array.isArray(columns) ? columns : []).map(String)
+  const source = Array.isArray(rows) ? rows : []
+  if (!cols.length) return { rows: source, total: null }
+
+  const amountCol = cols.find((col) => columnKind(col) === 'amount')
+  const totalCols = cols.filter((col) => columnKind(col) === 'total')
+  const quantityCol = cols.find((col) => columnKind(col) === 'quantity')
+  const priceCol = cols.find((col) => columnKind(col) === 'price')
+
+  let sum = 0
+  let found = false
+  const prepared = source.map((row) => {
+    const next = { ...row }
+    let amount = amountCol ? toNumber(row?.[amountCol]) : null
+    if (amount === null && quantityCol && priceCol) {
+      const quantity = toNumber(row?.[quantityCol])
+      const price = toNumber(row?.[priceCol])
+      if (quantity !== null && price !== null) amount = roundAmount(quantity * price)
+    }
+    if (amount !== null && amountCol && (row?.[amountCol] === '' || row?.[amountCol] == null)) {
+      next[amountCol] = amount
+    }
+    if (amount !== null) {
+      sum += amount
+      found = true
+    }
+    return next
+  })
+
+  let total = found ? roundAmount(sum) : null
+  if (total === null) {
+    for (let index = source.length - 1; index >= 0 && total === null; index--) {
+      for (const col of totalCols) {
+        const value = toNumber(source[index]?.[col])
+        if (value !== null) {
+          total = value
+          break
+        }
+      }
+    }
+  }
+  if (total === null || !(amountCol || totalCols.length)) return { rows: prepared, total: null }
+
+  const summaryRow = {}
+  cols.forEach((col) => {
+    summaryRow[col] = ''
+  })
+  summaryRow[cols[0]] = '合计'
+  if (amountCol) summaryRow[amountCol] = total
+  totalCols.forEach((col) => {
+    summaryRow[col] = total
+  })
+  return { rows: [...prepared, summaryRow], total }
+}
+
 export function buildWorkbookBuffer(columns, rows, sheetName = 'Sheet1') {
   const aoa = [columns, ...rows.map((row) => columns.map((col) => row?.[col] ?? ''))]
   const sheet = XLSX.utils.aoa_to_sheet(aoa)

@@ -9,6 +9,91 @@ const FONT_SIZE = 15
 const SCALE = 2
 const MAX_ROWS = 200
 
+const FIELD_WORDS = {
+  total: ['总计', '合计', '汇总', '总额', '共计', '总和', '总数', '累计', '小计', '合共', '总金额', '总价', '全额'],
+  amount: ['金额', '价款', '费用', '价钱'],
+  quantity: ['数量', '件数', '个数', '数目'],
+  price: ['单价', '价格', '售价', '单位价'],
+}
+
+function columnKind(col) {
+  const name = String(col ?? '')
+  for (const [kind, words] of Object.entries(FIELD_WORDS)) {
+    if (words.some((word) => name.includes(word))) return kind
+  }
+  return ''
+}
+
+function toNumber(value) {
+  if (value === '' || value === null || value === undefined) return null
+  const text = String(value).trim()
+  if (!text || !/^-?\d+(\.\d+)?$/.test(text)) return null
+  const num = Number(text)
+  return Number.isFinite(num) ? num : null
+}
+
+function roundAmount(value) {
+  return Math.round((value + Number.EPSILON) * 100) / 100
+}
+
+export function buildTableWithTotal(columns, rows) {
+  const cols = (Array.isArray(columns) ? columns : []).map(String)
+  const source = Array.isArray(rows) ? rows : []
+  const amountCols = cols.filter((col) => columnKind(col) === 'amount')
+  const totalCols = cols.filter((col) => columnKind(col) === 'total')
+  const amountCol = amountCols[0]
+  const quantityCol = cols.find((col) => columnKind(col) === 'quantity')
+  const priceCol = cols.find((col) => columnKind(col) === 'price')
+
+  let sum = 0
+  let found = false
+  const prepared = source.map((row) => {
+    const next = { ...row }
+    let amount = amountCol ? toNumber(row?.[amountCol]) : null
+    if (amount === null && quantityCol && priceCol) {
+      const quantity = toNumber(row?.[quantityCol])
+      const price = toNumber(row?.[priceCol])
+      if (quantity !== null && price !== null) amount = roundAmount(quantity * price)
+    }
+    if (amount !== null && amountCol && (row?.[amountCol] === '' || row?.[amountCol] == null)) {
+      next[amountCol] = amount
+    }
+    if (amount !== null) {
+      sum += amount
+      found = true
+    }
+    return next
+  })
+
+  let total = found ? roundAmount(sum) : null
+  if (total === null) {
+    for (let index = source.length - 1; index >= 0; index--) {
+      for (const col of totalCols) {
+        const value = toNumber(source[index]?.[col])
+        if (value !== null) {
+          total = value
+          break
+        }
+      }
+      if (total !== null) break
+    }
+  }
+  if (total === null || !(amountCol || totalCols.length)) {
+    return { rows: prepared, summaryRow: null, total: null }
+  }
+
+  const summaryRow = {}
+  cols.forEach((col) => {
+    summaryRow[col] = ''
+  })
+  summaryRow[cols[0]] = '合计'
+  if (amountCol) summaryRow[amountCol] = total
+  totalCols.forEach((col) => {
+    summaryRow[col] = total
+  })
+  return { rows: prepared, summaryRow, total }
+}
+
 function cellText(row, col) {
   const value = row?.[col]
   return value === null || value === undefined ? '' : String(value)
@@ -31,9 +116,10 @@ function drawText(ctx, text, x, width, y, height, align, font, color) {
 export function renderTableImageBlob(columns, rows) {
   const cols = (Array.isArray(columns) ? columns : []).map(String)
   if (!cols.length) return Promise.reject(new Error('没有可生成图片的表格数据'))
-  const allRows = Array.isArray(rows) ? rows : []
-  const limited = allRows.length > MAX_ROWS
-  const dataRows = limited ? allRows.slice(0, MAX_ROWS) : allRows
+  const { rows: prepared, summaryRow } = buildTableWithTotal(cols, rows)
+  const limited = prepared.length > MAX_ROWS
+  const dataRows = limited ? prepared.slice(0, MAX_ROWS) : [...prepared]
+  if (summaryRow) dataRows.push(summaryRow)
 
   const measure = document.createElement('canvas').getContext('2d')
   measure.font = `${FONT_SIZE}px ${FONT}`
@@ -45,7 +131,7 @@ export function renderTableImageBlob(columns, rows) {
     return Math.min(MAX_COL_WIDTH, Math.max(MIN_COL_WIDTH, Math.ceil(max + CELL_PADDING * 2)))
   })
 
-  const footnote = limited ? `仅显示前 ${MAX_ROWS} 条，共 ${allRows.length} 条数据` : ''
+  const footnote = limited ? `仅显示前 ${MAX_ROWS} 条，共 ${prepared.length} 条数据` : ''
   const footnoteHeight = footnote ? 30 : 0
   const tableWidth = colWidths.reduce((sum, width) => sum + width, 0)
   const width = PADDING * 2 + tableWidth

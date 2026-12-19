@@ -2,7 +2,7 @@ import { cleanupExpiredFiles } from '../cleanup.js'
 import { CACHE_KEYS, cacheDelete, cacheGet, cacheSet } from '../cache.js'
 import { mapFileList, parseJsonArray, serializeFile } from '../db.js'
 import { HttpError, binary, json, parseId, readJson } from '../http.js'
-import { buildWorkbookBuffer, getExtension, normalizeCell, parseSpreadsheet } from '../spreadsheet.js'
+import { buildTableWithTotal, buildWorkbookBuffer, getExtension, normalizeCell, parseSpreadsheet } from '../spreadsheet.js'
 
 const CATEGORY_BY_EXT = {
   xlsx: 'excel',
@@ -361,7 +361,8 @@ async function exportFile(env, id) {
   const rows = parseJsonArray(row.rows_json)
   if (!columns.length) throw new HttpError('该文件没有可导出的表格数据', 400)
 
-  const buffer = buildWorkbookBuffer(columns, rows, row.sheet_name || 'Sheet1')
+  const { rows: exportRows } = buildTableWithTotal(columns, rows)
+  const buffer = buildWorkbookBuffer(columns, exportRows, row.sheet_name || 'Sheet1')
   const exportName = `${stripExtension(row.original_name)}.xlsx`
   return binary(buffer, {
     'Content-Type': XLSX_MIME,
@@ -372,19 +373,32 @@ async function exportFile(env, id) {
 async function downloadFile(env, id) {
   const row = await findFile(env, id)
   if (!row) throw new HttpError('文件不存在', 404)
-  const buffer = await readFileBuffer(env, row)
+
+  const columns = row.category === 'excel' ? parseJsonArray(row.columns_json) : []
+  let buffer
+  let mimeType = row.mime_type || 'application/octet-stream'
+  let downloadName = row.original_name
+  if (columns.length) {
+    const rows = parseJsonArray(row.rows_json)
+    const { rows: withTotal } = buildTableWithTotal(columns, rows)
+    buffer = buildWorkbookBuffer(columns, withTotal, row.sheet_name || 'Sheet1')
+    mimeType = XLSX_MIME
+    downloadName = `${stripExtension(row.original_name)}.xlsx`
+  } else {
+    buffer = await readFileBuffer(env, row)
+  }
 
   await env.DB.prepare('UPDATE uploaded_files SET download_count = download_count + 1 WHERE id = ?')
     .bind(id)
     .run()
   await cacheDelete(env, CACHE_KEYS.files)
 
-  const ext = getExtension(row.original_name)
+  const ext = getExtension(downloadName)
   const suffix = ext ? `.${ext}` : ''
   return binary(buffer, {
-    'Content-Type': row.mime_type || 'application/octet-stream',
+    'Content-Type': mimeType,
     'Content-Length': String(buffer.byteLength),
-    'Content-Disposition': `attachment; filename="download-${id}${suffix}"; filename*=UTF-8''${encodeURIComponent(row.original_name)}`,
+    'Content-Disposition': `attachment; filename="download-${id}${suffix}"; filename*=UTF-8''${encodeURIComponent(downloadName)}`,
   })
 }
 
