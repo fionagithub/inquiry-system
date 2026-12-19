@@ -3,6 +3,10 @@ main = "src/worker.js"
 compatibility_date = "2026-12-17"
 compatibility_flags = ["nodejs_compat"]
 
+[dev]
+ip = "0.0.0.0"
+port = 8787
+
 [vars]
 CACHE_TTL_SECONDS = "60"
 MAX_FILE_SIZE = "20971520"

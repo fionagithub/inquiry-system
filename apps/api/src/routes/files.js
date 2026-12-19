@@ -375,6 +375,29 @@ router.get('/:id/raw', async (req, res, next) => {
   }
 })
 
+// 重命名文件：仅修改展示文件名，不影响实际存储文件
+router.patch('/:id', async (req, res, next) => {
+  try {
+    const id = parseId(req.params.id)
+    if (!id) return res.status(400).json({ message: '文件 ID 不合法' })
+    const file = await prisma.uploadedFile.findUnique({ where: { id } })
+    if (!file) return res.status(404).json({ message: '文件不存在' })
+    const raw = req.body?.name ?? req.body?.originalName
+    if (!String(raw ?? '').trim()) return res.status(400).json({ message: '文件名不能为空' })
+    const name = normalizeOriginalName(raw)
+    if (name.length > 255) return res.status(400).json({ message: '文件名不能超过 255 个字符' })
+    const updated = await prisma.uploadedFile.update({
+      where: { id },
+      data: { originalName: name },
+      select: LIST_SELECT,
+    })
+    if (redis) await redis.del(CACHE_KEY).catch(() => {})
+    res.json(updated)
+  } catch (err) {
+    next(err)
+  }
+})
+
 // 保存更新表格数据：同步更新数据库记录与本地保存的 Excel 文件
 router.put('/:id', async (req, res, next) => {
   try {

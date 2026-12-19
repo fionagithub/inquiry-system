@@ -1,12 +1,15 @@
 const SITE_ORIGIN = 'https://inquiry-sys.pages.dev'
 const SHARE_VERSION = '5'
+const PAGES_HOST = 'inquiry-sys.pages.dev'
+
+const isProduction = (hostname) =>
+  hostname === PAGES_HOST || hostname.endsWith(`.${PAGES_HOST}`)
 
 export const onRequest = ({ request, next }) => {
   const url = new URL(request.url)
-  const isLocal = ['localhost', '127.0.0.1'].includes(url.hostname)
 
   if (
-    !isLocal &&
+    isProduction(url.hostname) &&
     url.pathname === '/' &&
     !url.searchParams.has('v')
   ) {

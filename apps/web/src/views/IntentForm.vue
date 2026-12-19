@@ -1,8 +1,6 @@
 <template>
   <section class="intent-page">
-    <div class="intent-heading">
-      <h2> CNC 加工要点</h2>
-    </div>
+    
 
     <div class="card-grid">
       <article

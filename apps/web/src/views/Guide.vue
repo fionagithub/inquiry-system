@@ -4,21 +4,8 @@
 
     <div class="guide-art">
       <div class="art-glow"></div>
-      <svg class="art-decor art-decor-left" viewBox="0 0 80 90" aria-hidden="true">
-        <path d="M40 4 L58 24 L52 24 L52 78 L28 78 L28 24 L22 24 Z" fill="rgba(255,255,255,.28)" />
-        <path d="M12 60 L22 52 L22 78 L12 78 Z" fill="rgba(255,255,255,.22)" />
-        <path d="M68 58 L58 52 L58 78 L68 78 Z" fill="rgba(255,255,255,.22)" />
-      </svg>
-      <svg class="art-decor art-decor-right" viewBox="0 0 70 60" aria-hidden="true">
-        <path d="M6 30 Q26 6 46 22 Q58 32 66 18" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="5" stroke-linecap="round" />
-        <path d="M8 46 Q30 26 52 42" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="4" stroke-linecap="round" />
-      </svg>
+  
       <img src="/five-axis-milling.svg" alt="CNC 加工动画" class="milling-art" />
-    </div>
-
-    <div class="guide-copy">
-      <h1>CNC 加工要点</h1>
-      <p>快速录入加工意向</p>
     </div>
 
     <div class="guide-actions">
@@ -95,19 +82,12 @@ function goUpload() {
   width: 82%;
   height: 82%;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.32), rgba(226, 145, 20, 0.28) 62%, transparent 72%);
+  background: radial-gradient(circle at 50% 45%, rgb(255 255 255 / 10%), rgb(226 145 20 / 20%) 62%, transparent 72%);
 }
 
 .art-decor {
   position: absolute;
-  opacity: 0.9;
-}
-
-.art-decor-left {
-  left: 2%;
-  bottom: 12%;
-  width: 74px;
-  height: 84px;
+  opacity: 0.19;
 }
 
 .art-decor-right {

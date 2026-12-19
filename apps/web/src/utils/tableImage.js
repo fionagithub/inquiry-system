@@ -1,0 +1,153 @@
+const FONT = '"Microsoft YaHei", "PingFang SC", "Helvetica Neue", Arial, sans-serif'
+const PADDING = 24
+const CELL_PADDING = 14
+const HEADER_HEIGHT = 46
+const ROW_HEIGHT = 44
+const MIN_COL_WIDTH = 110
+const MAX_COL_WIDTH = 300
+const FONT_SIZE = 15
+const SCALE = 2
+const MAX_ROWS = 200
+
+function cellText(row, col) {
+  const value = row?.[col]
+  return value === null || value === undefined ? '' : String(value)
+}
+
+function drawText(ctx, text, x, width, y, height, align, font, color) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(x, y, width, height)
+  ctx.clip()
+  ctx.font = font
+  ctx.fillStyle = color
+  ctx.textAlign = align
+  ctx.textBaseline = 'middle'
+  const textX = align === 'left' ? x + CELL_PADDING : x + width - CELL_PADDING
+  ctx.fillText(text, textX, y + height / 2)
+  ctx.restore()
+}
+
+export function renderTableImageBlob(columns, rows) {
+  const cols = (Array.isArray(columns) ? columns : []).map(String)
+  if (!cols.length) return Promise.reject(new Error('没有可生成图片的表格数据'))
+  const allRows = Array.isArray(rows) ? rows : []
+  const limited = allRows.length > MAX_ROWS
+  const dataRows = limited ? allRows.slice(0, MAX_ROWS) : allRows
+
+  const measure = document.createElement('canvas').getContext('2d')
+  measure.font = `${FONT_SIZE}px ${FONT}`
+  const colWidths = cols.map((col) => {
+    let max = measure.measureText(col).width
+    dataRows.forEach((row) => {
+      max = Math.max(max, measure.measureText(cellText(row, col)).width)
+    })
+    return Math.min(MAX_COL_WIDTH, Math.max(MIN_COL_WIDTH, Math.ceil(max + CELL_PADDING * 2)))
+  })
+
+  const footnote = limited ? `仅显示前 ${MAX_ROWS} 条，共 ${allRows.length} 条数据` : ''
+  const footnoteHeight = footnote ? 30 : 0
+  const tableWidth = colWidths.reduce((sum, width) => sum + width, 0)
+  const width = PADDING * 2 + tableWidth
+  const height = PADDING * 2 + HEADER_HEIGHT + Math.max(dataRows.length, 1) * ROW_HEIGHT + footnoteHeight
+
+  const canvas = document.createElement('canvas')
+  canvas.width = width * SCALE
+  canvas.height = height * SCALE
+  const ctx = canvas.getContext('2d')
+  ctx.scale(SCALE, SCALE)
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, width, height)
+
+  const left = PADDING
+  const top = PADDING
+  const headerFont = `600 ${FONT_SIZE}px ${FONT}`
+  const bodyFont = `400 ${FONT_SIZE}px ${FONT}`
+
+  ctx.fillStyle = '#f7f9fc'
+  ctx.fillRect(left, top, tableWidth, HEADER_HEIGHT)
+  ctx.strokeStyle = '#e6eaf0'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(left, top + 0.5)
+  ctx.lineTo(left + tableWidth, top + 0.5)
+  ctx.moveTo(left, top + HEADER_HEIGHT + 0.5)
+  ctx.lineTo(left + tableWidth, top + HEADER_HEIGHT + 0.5)
+  ctx.stroke()
+
+  let colX = left
+  cols.forEach((col, index) => {
+    const align = index === 0 ? 'left' : 'right'
+    drawText(ctx, col, colX, colWidths[index], top, HEADER_HEIGHT, align, headerFont, '#374151')
+    colX += colWidths[index]
+  })
+
+  if (!dataRows.length) {
+    ctx.font = bodyFont
+    ctx.fillStyle = '#9ca3af'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('暂无数据', left + tableWidth / 2, top + HEADER_HEIGHT + ROW_HEIGHT / 2)
+  }
+
+  dataRows.forEach((row, rowIndex) => {
+    const rowTop = top + HEADER_HEIGHT + rowIndex * ROW_HEIGHT
+    const summary = /合计|总计|小计/.test(cellText(row, cols[0]))
+    if (summary) {
+      ctx.fillStyle = '#fafbfd'
+      ctx.fillRect(left, rowTop, tableWidth, ROW_HEIGHT)
+    }
+    ctx.strokeStyle = '#eef1f6'
+    ctx.beginPath()
+    ctx.moveTo(left, rowTop + ROW_HEIGHT + 0.5)
+    ctx.lineTo(left + tableWidth, rowTop + ROW_HEIGHT + 0.5)
+    ctx.stroke()
+    let x = left
+    cols.forEach((col, index) => {
+      const align = index === 0 ? 'left' : 'right'
+      drawText(
+        ctx,
+        cellText(row, col),
+        x,
+        colWidths[index],
+        rowTop,
+        ROW_HEIGHT,
+        align,
+        summary ? `600 ${FONT_SIZE}px ${FONT}` : bodyFont,
+        '#1f2937'
+      )
+      x += colWidths[index]
+    })
+  })
+
+  if (footnote) {
+    ctx.font = `400 12px ${FONT}`
+    ctx.fillStyle = '#9ca3af'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(footnote, left, height - PADDING - footnoteHeight / 2)
+  }
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob)
+      else reject(new Error('图片生成失败'))
+    }, 'image/png')
+  })
+}
+
+export function imageFileName(name) {
+  const base = String(name || '文件数据').replace(/\.[^./\\]+$/, '').trim() || '文件数据'
+  return `${base}.png`
+}
+
+export function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

@@ -108,6 +108,14 @@
               {{ exporting ? '导出中...' : '导出Excel' }}
             </button>
             <button class="btn btn-plain btn-sm" type="button" @click="downloadFile">下载原文件</button>
+            <button
+              class="btn btn-plain btn-sm"
+              type="button"
+              :disabled="exportingImage"
+              @click="downloadImage"
+            >
+              {{ exportingImage ? '生成中...' : '下载图片' }}
+            </button>
           </div>
         </div>
 
@@ -160,7 +168,7 @@
                 </div>
                 <button class="card-del" type="button" @click="deleteRow(item.index)">删除</button>
               </header>
-              <div class="card-section">明细信息（字段名与内容均可编辑）</div>
+              <div class="card-section"> </div>
               <dl class="field-list">
                 <div v-for="col in otherColumns" :key="col" class="field-row">
                   <dt>
@@ -240,11 +248,12 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Spreadsheet from 'x-data-spreadsheet'
-import zhCN from 'x-data-spreadsheet/dist/locale/zh-cn'
+import zhCN from 'x-data-spreadsheet/src/locale/zh-cn'
 import 'x-data-spreadsheet/dist/xspreadsheet.css'
 import request, { apiUrl } from '../api/request'
 import { categoryIcon, categoryLabel, formatSize, formatTime } from '../utils/file'
 import { fromSheetData, toSheetData } from '../utils/spreadsheet'
+import { imageFileName, renderTableImageBlob, saveBlob } from '../utils/tableImage'
 
 Spreadsheet.locale('zh-cn', zhCN)
 
@@ -258,6 +267,7 @@ const columns = ref([])
 const rows = ref([])
 const saving = ref(false)
 const exporting = ref(false)
+const exportingImage = ref(false)
 const dirty = ref(false)
 const toast = ref('')
 const spreadsheetRef = ref(null)
@@ -561,6 +571,25 @@ function downloadFile() {
   document.body.appendChild(link)
   link.click()
   link.remove()
+}
+
+async function downloadImage() {
+  if (!file.value || exportingImage.value) return
+  exportingImage.value = true
+  try {
+    syncFromSpreadsheet()
+    if (!columns.value.length) {
+      showToast('该文件没有可生成图片的表格数据')
+      return
+    }
+    const blob = await renderTableImageBlob(columns.value, rows.value)
+    saveBlob(blob, imageFileName(fileName.value || file.value.originalName))
+    showToast('图片已生成')
+  } catch (err) {
+    showToast(err?.message || '图片生成失败')
+  } finally {
+    exportingImage.value = false
+  }
 }
 
 async function exportExcel() {
@@ -992,28 +1021,37 @@ onBeforeUnmount(() => {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 
 .card-field-name {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid transparent;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 64px;
+  max-width: 160px;
+  border: none;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.14);
-  padding: 1px 5px;
+  background: transparent;
+  padding: 2px 4px;
   color: rgba(255, 255, 255, 0.88);
-  font-size: 11.5px;
+  font-size: 11px;
   font-family: inherit;
+  text-align: center;
+  white-space: nowrap;
   outline: none;
 }
 
 .card-field-name:hover,
 .card-field-name:focus {
-  background: rgba(255, 255, 255, 0.28);
-  border-color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.18);
   color: #fff;
+}
+
+.card-field-name:focus {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6);
 }
 
 .card-title-input {
@@ -1025,7 +1063,7 @@ onBeforeUnmount(() => {
   background: transparent;
   padding: 2px 0;
   color: #fff;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
   font-family: inherit;
 }
@@ -1070,7 +1108,7 @@ onBeforeUnmount(() => {
 
 .field-list {
   margin: 0;
-  padding: 8px 14px 14px;
+  padding: 6px 14px 12px;
   display: flex;
   flex-direction: column;
 }
@@ -1079,10 +1117,11 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 7px 0;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 5px 0;
   border-bottom: 1px dashed #eef1f6;
-  font-size: 13.5px;
+  font-size: 12px;
 }
 
 .field-row:last-child {
@@ -1091,7 +1130,7 @@ onBeforeUnmount(() => {
 
 .field-row dt {
   flex-shrink: 0;
-  min-width: 72px;
+  min-width: 64px;
   color: #8a94a6;
 }
 
@@ -1104,54 +1143,43 @@ onBeforeUnmount(() => {
 
 .field-name-input {
   width: 100%;
-  min-width: 80px;
-  max-width: 180px;
-  border: 1px solid transparent;
+  min-width: 64px;
+  max-width: 160px;
+  border: none;
   border-radius: 4px;
   background: transparent;
-  padding: 3px 5px;
+  padding: 2px 4px;
   color: inherit;
   font: inherit;
   text-align: center;
+  white-space: nowrap;
   outline: none;
 }
 
-.field-name-input:hover {
-  border-color: #cbd5e1;
-  background: #fff;
-}
-
 .field-name-input:focus {
-  border-color: var(--primary);
-  background: #fff;
-  box-shadow: 0 0 0 2px rgba(47, 123, 255, 0.12);
+  background: #f7f9fc;
+  box-shadow: 0 0 0 1px var(--primary);
 }
 
 .field-input {
   width: 100%;
   max-width: 220px;
-  border: 1px solid transparent;
+  border: none;
   border-radius: 6px;
   background: #f7f9fc;
-  padding: 5px 8px;
-  font-size: 13.5px;
+  padding: 4px 8px;
+  font-size: 12.5px;
   font-family: inherit;
   font-weight: 500;
   color: #2b3445;
   text-align: right;
   outline: none;
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
-}
-
-.field-input:hover {
-  border-color: #d5e2f5;
-  background: #fff;
+  transition: background 0.15s, box-shadow 0.15s;
 }
 
 .field-input:focus {
-  border-color: var(--primary);
   background: #fff;
-  box-shadow: 0 0 0 2px rgba(47, 123, 255, 0.12);
+  box-shadow: 0 0 0 1px var(--primary);
 }
 
 .field-input.is-price {

@@ -143,7 +143,6 @@
               <th>类型</th>
               <th>名称</th>
               <th>大小</th>
-              <th>下载</th>
                <!--   <th>自动回复</th>
               <th>小程序路径</th>
               <th>直达链接</th> -->
@@ -162,14 +161,71 @@
                 </div>
               </td>
               <td class="name-cell">
-                <button class="file-link" @click.stop="openDetail(file)">
-                  {{ file.originalName }}
-                </button>
+                <div class="file-name-line">
+                  <template v-if="editingFileId === file.id">
+                    <input
+                      :ref="setEditNameInput"
+                      v-model="editingName"
+                      class="name-edit-input"
+                      type="text"
+                      maxlength="255"
+                      aria-label="文件名"
+                      title="回车保存，Esc 取消"
+                      :disabled="savingName"
+                      @click.stop
+                      @keydown.enter.prevent="saveFileName(file)"
+                      @keydown.esc.prevent="cancelEditName"
+                      @blur="onEditNameBlur(file)"
+                    />
+                    <div class="name-edit-actions">
+                      <button
+                        class="name-edit-action save"
+                        type="button"
+                        :disabled="savingName"
+                        @mousedown.prevent
+                        @click.stop="saveFileName(file)"
+                      >
+                        保存
+                      </button>
+                      <button
+                        class="name-edit-action"
+                        type="button"
+                        :disabled="savingName"
+                        @mousedown.prevent
+                        @click.stop="cancelEditName"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <button class="file-link" @click.stop="openDetail(file)">
+                      {{ file.originalName }}
+                    </button>
+                    <button
+                      class="name-edit-btn"
+                      type="button"
+                      title="编辑文件名"
+                      aria-label="编辑文件名"
+                      @click.stop="startEditName(file)"
+                    >
+                      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                        <path
+                          d="M4 20h4l10.5-10.5a2.12 2.12 0 0 0-3-3L5 17v3zM14.5 6.5l3 3"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    </button>
+                  </template>
+                </div>
                 <span v-if="file.rowCount" class="sub-info">{{ file.rowCount }} 条数据</span>
                 <span v-if="isExpiring(file)" class="sub-info expiry-info">即将隐藏</span>
               </td>
               <td class="nowrap">{{ formatSize(file.size) }}</td>
-              <td class="nowrap">{{ file.downloadCount ?? 0 }}</td>
                  <!--    <td>
                 <button
                   class="mini-btn green"
@@ -197,8 +253,14 @@
               <td class="nowrap time-cell">{{ formatTime(file.createdAt) }}</td>
               <td>
                 <div class="row-actions">
-                  <button class="mini-btn green" @click.stop="openDetail(file)">详情</button>
-                  <button class="mini-btn blue" @click.stop="downloadFile(file)">下载</button>
+                  <div class="download-dropdown">
+                    <button
+                      class="mini-btn blue"
+                      @click.stop="toggleDownloadMenu(file, $event)"
+                    >
+                      下载 <span class="caret">▾</span>
+                    </button>
+                  </div>
                   <button class="mini-btn red" @click.stop="removeFile(file)">删除</button>
                 </div>
               </td>
@@ -207,6 +269,24 @@
         </table>
       </div>
     </div>
+
+    <Teleport to="body">
+      <div
+        v-if="downloadMenu"
+        class="download-menu"
+        :style="{ top: `${downloadMenu.top}px`, left: `${downloadMenu.left}px` }"
+        @click.stop
+      >
+        <button type="button" @click.stop="chooseDownloadFile(downloadMenu.file)">下载文件</button>
+        <button
+          type="button"
+          :disabled="downloadingImageId === downloadMenu.id"
+          @click.stop="downloadImage(downloadMenu.file)"
+        >
+          {{ downloadingImageId === downloadMenu.id ? '生成中...' : '下载图片' }}
+        </button>
+      </div>
+    </Teleport>
 
     <div v-if="createDialog" class="modal-mask" @click.self="closeCreateExcel">
       <div class="modal-card">
@@ -242,7 +322,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import request, { apiUrl } from '../api/request'
 import {
@@ -256,6 +336,7 @@ import {
   isFileVisible,
 } from '../utils/file'
 import { EXPIRY_WARNING_DAYS, getSettings } from '../utils/settings'
+import { imageFileName, renderTableImageBlob, saveBlob } from '../utils/tableImage'
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024
 const EXPIRY_TOAST_KEY = 'inquiry-expiry-toast-date'
@@ -282,7 +363,14 @@ const settings = getSettings()
 const displayDays = ref(settings.fileDisplayDays)
 const alwaysShowExpiryToast = ref(settings.alwaysShowExpiryToast)
 const intentForm = ref(null)
+const editingFileId = ref(null)
+const editingName = ref('')
+const editNameInput = ref(null)
+const savingName = ref(false)
+const downloadMenu = ref(null)
+const downloadingImageId = ref(null)
 let toastTimer = null
+let ignoreEditBlur = false
 
 const intentSummary = computed(() => {
   const data = intentForm.value
@@ -352,7 +440,7 @@ function runToastAction() {
 }
 
 function getErrorMessage(err, fallback) {
-  return err?.response?.data?.message || err?.message || fallback
+  return err?.response?.data?.message || err?.response?.data?.error || err?.message || fallback
 }
 
 async function loadList(silent = false) {
@@ -529,7 +617,65 @@ function copyDirectLink() {
 }
 
 function openDetail(file) {
+  if (editingFileId.value === file.id) return
   router.push({ name: 'file-detail', params: { id: file.id } })
+}
+
+function setEditNameInput(el) {
+  editNameInput.value = el
+}
+
+function startEditName(file) {
+  if (savingName.value) return
+  ignoreEditBlur = false
+  editingFileId.value = file.id
+  editingName.value = file.originalName || ''
+  nextTick(() => {
+    editNameInput.value?.focus()
+    editNameInput.value?.select()
+  })
+}
+
+function cancelEditName() {
+  if (savingName.value) return
+  ignoreEditBlur = true
+  editingFileId.value = null
+  editingName.value = ''
+}
+
+function onEditNameBlur(file) {
+  if (ignoreEditBlur) {
+    ignoreEditBlur = false
+    return
+  }
+  saveFileName(file)
+}
+
+async function saveFileName(file) {
+  if (savingName.value || editingFileId.value !== file.id) return
+  const name = editingName.value.trim()
+  if (!name) {
+    showToast('文件名不能为空')
+    nextTick(() => editNameInput.value?.focus())
+    return
+  }
+  if (name === file.originalName) {
+    editingFileId.value = null
+    return
+  }
+  savingName.value = true
+  try {
+    const updated = await request.patch(`/files/${file.id}`, { name })
+    const finalName = updated?.originalName || name
+    const index = files.value.findIndex((item) => item.id === file.id)
+    if (index !== -1) files.value[index] = { ...files.value[index], originalName: finalName }
+    editingFileId.value = null
+    showToast('文件名已更新')
+  } catch (err) {
+    showToast(getErrorMessage(err, '文件名保存失败'))
+  } finally {
+    savingName.value = false
+  }
 }
 
 function downloadFile(file) {
@@ -542,6 +688,55 @@ function downloadFile(file) {
   setTimeout(() => {
     loadList(true)
   }, 800)
+}
+
+function closeDownloadMenu() {
+  downloadMenu.value = null
+}
+
+function toggleDownloadMenu(file, event) {
+  if (downloadMenu.value?.id === file.id) {
+    closeDownloadMenu()
+    return
+  }
+  const rect = event.currentTarget.getBoundingClientRect()
+  downloadMenu.value = {
+    id: file.id,
+    file,
+    top: rect.bottom + 6,
+    left: Math.max(8, Math.min(rect.left, window.innerWidth - 148)),
+  }
+}
+
+function chooseDownloadFile(file) {
+  closeDownloadMenu()
+  downloadFile(file)
+}
+
+async function downloadImage(file) {
+  closeDownloadMenu()
+  if (downloadingImageId.value) return
+  downloadingImageId.value = file.id
+  try {
+    const detail = await request.get(`/files/${file.id}`)
+    const cols = Array.isArray(detail?.columns) ? detail.columns : []
+    const rs = Array.isArray(detail?.rows) ? detail.rows : []
+    if (!cols.length) {
+      if ((detail?.category || file.category) === 'image') {
+        downloadFile(file)
+      } else {
+        showToast('该文件没有可生成图片的表格数据')
+      }
+      return
+    }
+    const blob = await renderTableImageBlob(cols, rs)
+    saveBlob(blob, imageFileName(detail?.originalName || file.originalName))
+    showToast('图片已生成')
+  } catch (err) {
+    showToast(getErrorMessage(err, '图片下载失败'))
+  } finally {
+    downloadingImageId.value = null
+  }
 }
 
 async function removeFile(file) {
@@ -566,9 +761,18 @@ function loadIntent() {
 }
 
 onMounted(async () => {
+  document.addEventListener('click', closeDownloadMenu)
+  window.addEventListener('resize', closeDownloadMenu)
+  window.addEventListener('scroll', closeDownloadMenu, true)
   loadIntent()
   await loadList()
   notifyExpiringFiles()
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', closeDownloadMenu)
+  window.removeEventListener('resize', closeDownloadMenu)
+  window.removeEventListener('scroll', closeDownloadMenu, true)
 })
 </script>
 
@@ -818,6 +1022,80 @@ onMounted(async () => {
   color: var(--primary-dark);
 }
 
+.file-name-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.name-edit-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #9ca3af;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.name-edit-btn:hover {
+  color: var(--primary);
+  background: #eef4ff;
+}
+
+.name-edit-input {
+  flex: 1;
+  min-width: 120px;
+  max-width: 100%;
+  border: 1px solid var(--primary);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 14px;
+  font-family: inherit;
+  color: #1f2937;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(47, 123, 255, 0.12);
+}
+
+.name-edit-input:disabled {
+  background: #f5f7fa;
+}
+
+.name-edit-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.name-edit-action {
+  border: 1px solid #d8e0eb;
+  border-radius: 5px;
+  background: #fff;
+  color: #6b7280;
+  padding: 3px 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.name-edit-action.save {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+
+.name-edit-action:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .sub-info {
   display: block;
   margin-top: 3px;
@@ -884,6 +1162,49 @@ onMounted(async () => {
 .row-actions {
   display: flex;
   gap: 6px;
+}
+
+.download-dropdown {
+  display: inline-flex;
+}
+
+.caret {
+  margin-left: 2px;
+  font-size: 10px;
+}
+
+.download-menu {
+  position: fixed;
+  z-index: 1000;
+  width: 140px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #e3e9f2;
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(15, 45, 90, 0.16);
+}
+
+.download-menu button {
+  display: block;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 5px;
+  font-size: 13px;
+  color: #374151;
+  text-align: left;
+  cursor: pointer;
+}
+
+.download-menu button:hover:not(:disabled) {
+  background: #eef4ff;
+  color: var(--primary);
+}
+
+.download-menu button:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
 }
 
 .modal-mask {
