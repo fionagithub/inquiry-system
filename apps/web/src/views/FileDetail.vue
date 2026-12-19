@@ -61,7 +61,11 @@
         <div class="panel-toolbar">
           <span class="panel-title">图片预览</span>
           <div class="toolbar-actions">
-            <button class="btn btn-plain" @click="downloadFile">下载原图</button>
+            <div class="download-dropdown">
+              <button class="btn btn-plain" type="button" @click.stop="toggleDownloadMenu($event)">
+                下载 <span class="caret">▾</span>
+              </button>
+            </div>
           </div>
         </div>
         <div class="image-stage">
@@ -107,15 +111,15 @@
             <button class="btn btn-success btn-sm" type="button" :disabled="exporting" @click="exportExcel">
               {{ exporting ? '导出中...' : '导出Excel' }}
             </button>
-            <button class="btn btn-plain btn-sm" type="button" @click="downloadFile">下载原文件</button>
-            <button
-              class="btn btn-plain btn-sm"
-              type="button"
-              :disabled="exportingImage"
-              @click="downloadImage"
-            >
-              {{ exportingImage ? '生成中...' : '下载图片' }}
-            </button>
+            <div class="download-dropdown">
+              <button
+                class="btn btn-plain btn-sm"
+                type="button"
+                @click.stop="toggleDownloadMenu($event)"
+              >
+                下载 <span class="caret">▾</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -168,7 +172,6 @@
                 </div>
                 <button class="card-del" type="button" @click="deleteRow(item.index)">删除</button>
               </header>
-              <div class="card-section"> </div>
               <dl class="field-list">
                 <div v-for="col in otherColumns" :key="col" class="field-row">
                   <dt>
@@ -209,7 +212,11 @@
         <div class="panel-toolbar">
           <span class="panel-title">PDF 预览</span>
           <div class="toolbar-actions">
-            <button class="btn btn-plain" @click="downloadFile">下载原文件</button>
+            <div class="download-dropdown">
+              <button class="btn btn-plain" type="button" @click.stop="toggleDownloadMenu($event)">
+                下载 <span class="caret">▾</span>
+              </button>
+            </div>
           </div>
         </div>
         <iframe class="pdf-frame" :src="rawUrl" :title="file.originalName"></iframe>
@@ -219,7 +226,11 @@
         <div class="panel-toolbar">
           <span class="panel-title">文件信息</span>
           <div class="toolbar-actions">
-            <button class="btn btn-plain" @click="downloadFile">下载原文件</button>
+            <div class="download-dropdown">
+              <button class="btn btn-plain" type="button" @click.stop="toggleDownloadMenu($event)">
+                下载 <span class="caret">▾</span>
+              </button>
+            </div>
           </div>
         </div>
         <div class="other-state">
@@ -230,13 +241,27 @@
           <p class="other-tip">
             {{
               isExcel
-                ? '该表格未解析到可用数据（可能是空表或仅包含图片），可点击「下载原文件」查看具体内容。'
-                : '该类型文件暂不支持在线解析表格数据，可点击「下载原文件」查看具体内容。'
+                ? '该表格未解析到可用数据（可能是空表或仅包含图片），可点击「下载」查看具体内容。'
+                : '该类型文件暂不支持在线解析表格数据，可点击「下载」查看具体内容。'
             }}
           </p>
         </div>
       </div>
     </template>
+
+    <Teleport to="body">
+      <div
+        v-if="downloadMenu"
+        class="download-menu"
+        :style="{ top: `${downloadMenu.top}px`, left: `${downloadMenu.left}px` }"
+        @click.stop
+      >
+        <button type="button" @click.stop="chooseDownloadFile">文件</button>
+        <button type="button" :disabled="exportingImage" @click.stop="chooseDownloadImage">
+          {{ exportingImage ? '生成中...' : '图片' }}
+        </button>
+      </div>
+    </Teleport>
 
     <transition name="toast">
       <div v-if="toast" class="toast">{{ toast }}</div>
@@ -273,6 +298,7 @@ const toast = ref('')
 const spreadsheetRef = ref(null)
 const viewMode = ref('table')
 const keyword = ref('')
+const downloadMenu = ref(null)
 
 let spreadsheet = null
 let toastTimer = null
@@ -592,6 +618,32 @@ async function downloadImage() {
   }
 }
 
+function closeDownloadMenu() {
+  downloadMenu.value = null
+}
+
+function toggleDownloadMenu(event) {
+  if (downloadMenu.value) {
+    closeDownloadMenu()
+    return
+  }
+  const rect = event.currentTarget.getBoundingClientRect()
+  downloadMenu.value = {
+    top: rect.bottom + 6,
+    left: Math.max(8, Math.min(rect.left, window.innerWidth - 148)),
+  }
+}
+
+function chooseDownloadFile() {
+  closeDownloadMenu()
+  downloadFile()
+}
+
+function chooseDownloadImage() {
+  closeDownloadMenu()
+  downloadImage()
+}
+
 async function exportExcel() {
   if (!file.value || exporting.value) return
   exporting.value = true
@@ -619,8 +671,16 @@ async function exportExcel() {
 
 watch(fileId, () => loadDetail(), { immediate: true })
 
-onMounted(() => {})
+onMounted(() => {
+  document.addEventListener('click', closeDownloadMenu)
+  window.addEventListener('resize', closeDownloadMenu)
+  window.addEventListener('scroll', closeDownloadMenu, true)
+})
 onBeforeUnmount(() => {
+  document.removeEventListener('click', closeDownloadMenu)
+  window.removeEventListener('resize', closeDownloadMenu)
+  window.removeEventListener('scroll', closeDownloadMenu, true)
+  closeDownloadMenu()
   destroySpreadsheet()
   if (toastTimer) clearTimeout(toastTimer)
 })
@@ -749,6 +809,49 @@ onBeforeUnmount(() => {
 .toolbar-actions {
   display: flex;
   gap: 10px;
+}
+
+.download-dropdown {
+  display: inline-flex;
+}
+
+.caret {
+  margin-left: 2px;
+  font-size: 10px;
+}
+
+.download-menu {
+  position: fixed;
+  z-index: 1000;
+  width: 140px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #e3e9f2;
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(15, 45, 90, 0.16);
+}
+
+.download-menu button {
+  display: block;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 5px;
+  font-size: 13px;
+  color: #374151;
+  text-align: left;
+  cursor: pointer;
+}
+
+.download-menu button:hover:not(:disabled) {
+  background: #eef4ff;
+  color: var(--primary);
+}
+
+.download-menu button:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
 }
 
 .spreadsheet-hint {

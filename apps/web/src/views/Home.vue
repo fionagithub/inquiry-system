@@ -277,13 +277,13 @@
         :style="{ top: `${downloadMenu.top}px`, left: `${downloadMenu.left}px` }"
         @click.stop
       >
-        <button type="button" @click.stop="chooseDownloadFile(downloadMenu.file)">下载文件</button>
+        <button type="button" @click.stop="chooseDownloadFile(downloadMenu.file)">文件</button>
         <button
           type="button"
           :disabled="downloadingImageId === downloadMenu.id"
           @click.stop="downloadImage(downloadMenu.file)"
         >
-          {{ downloadingImageId === downloadMenu.id ? '生成中...' : '下载图片' }}
+          {{ downloadingImageId === downloadMenu.id ? '生成中...' : '图片' }}
         </button>
       </div>
     </Teleport>
