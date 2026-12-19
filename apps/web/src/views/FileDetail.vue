@@ -161,7 +161,7 @@
           <div class="card-toolbar">
             <span>卡片视图 · 字段名可直接修改</span>
             <div class="card-toolbar-actions">
-              <button class="btn btn-plain btn-sm" type="button" @click="addColumn"> 新增表字段</button>
+              <button class="btn btn-plain btn-sm" type="button" @click="addColumn"> 增加表列</button>
             </div>
           </div>
           <div class="card-grid">
@@ -188,7 +188,11 @@
                     @input="updateCell(item.index, primaryColumn, $event.target.value)"
                   />
                 </div>
-                <button class="card-del" type="button" @click="deleteRow(item.index)">删除</button>
+                <button class="card-del" type="button" title="删除该记录" @click="deleteRow(item.index)">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                  </svg>
+                </button>
               </header>
               <dl class="field-list">
                 <div v-for="col in otherColumns" :key="col" class="field-row">
@@ -213,17 +217,30 @@
                       @input="updateCell(item.index, col, $event.target.value)"
                     />
                   </dd>
+                  <button
+                    class="field-del"
+                    type="button"
+                    :title="`删除字段「${col}」及其数据`"
+                    @click="deleteColumn(col)"
+                  >
+                    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                      <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+                    </svg>
+                  </button>
                 </div>
               </dl>
             </article>
 
-            <button type="button" class="add-card-btn" @click="addRow">＋ 新增记录</button>
-
             <div v-if="!visibleRows.length" class="empty-inline card-empty">
-              {{ rows.length ? '没有匹配的数据，换个关键字试试' : '暂无数据，点击「新增记录」开始录入' }}
+              {{ rows.length ? '没有匹配的数据，换个关键字试试' : '暂无数据，点击右下角「＋」开始录入' }}
             </div>
           </div>
 
+          <button type="button" class="add-card-btn" title="新增记录" @click="addRow">
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
+            </svg>
+          </button>
         </template>
       </template>
 
@@ -672,6 +689,50 @@ function remapFormulasAfterRowDelete(rowIndex) {
   sheetFormulas = next
 }
 
+function columnIndexFromLetters(letters) {
+  let index = 0
+  for (const ch of letters) index = index * 26 + (ch.charCodeAt(0) - 64)
+  return index - 1
+}
+
+/* 删除列后修正公式：引用被删列的公式固化为已有计算值，其余引用的列地址左移 */
+function remapFormulasAfterColumnDelete(colIndex) {
+  const pattern = /\$?([A-Z]{1,3})\$?(\d+)/g
+  const next = {}
+  Object.entries(sheetFormulas).forEach(([key, formula]) => {
+    const [ri, ci] = key.split(':').map(Number)
+    if (ci === colIndex) return
+    const usesDeleted = [...formula.matchAll(pattern)]
+      .some((match) => columnIndexFromLetters(match[1]) === colIndex)
+    if (usesDeleted) return
+    const shifted = formula.replace(pattern, (match, letters, row) => {
+      const index = columnIndexFromLetters(letters)
+      return index > colIndex ? `${columnLetter(index - 1)}${row}` : `${letters}${row}`
+    })
+    next[`${ri}:${ci > colIndex ? ci - 1 : ci}`] = shifted
+  })
+  sheetFormulas = next
+}
+
+async function deleteColumn(col) {
+  const index = columns.value.indexOf(col)
+  if (index <= 0) return
+  recomputeFormulaValues()
+  columns.value.splice(index, 1)
+  rows.value.forEach((row, rowIndex) => {
+    const updated = {}
+    columns.value.forEach((name) => {
+      updated[name] = row?.[name] ?? ''
+    })
+    rows.value[rowIndex] = updated
+  })
+  remapFormulasAfterColumnDelete(index)
+  recomputeFormulaValues()
+  dirty.value = true
+  await saveFile()
+  if (!dirty.value) showToast(`已删除字段「${col}」及其数据，下载文件与图片已同步`)
+}
+
 function padIndex(num) {
   return String(num).padStart(2, '0')
 }
@@ -927,8 +988,20 @@ async function saveFile() {
   }
 }
 
-function downloadFile() {
+/* 下载 / 导出前把编辑内容落到平台，保证文件与图片用的是同一份最新数据 */
+async function syncBeforeDownload() {
+  syncFromSpreadsheet(true)
+  if (dirty.value && !saving.value) await saveFile()
+  await nextTick()
+}
+
+async function downloadFile() {
   if (!file.value) return
+  try {
+    await syncBeforeDownload()
+  } catch {
+    // 平台暂时不可用时仍使用当前页面数据
+  }
   const link = document.createElement('a')
   link.href = apiUrl(`/files/${file.value.id}/download`)
   link.download = file.value.originalName || 'download'
@@ -941,7 +1014,7 @@ async function downloadImage() {
   if (!file.value || exportingImage.value) return
   exportingImage.value = true
   try {
-    syncFromSpreadsheet(true)
+    await syncBeforeDownload()
     if (!columns.value.length) {
       showToast('该文件没有可生成图片的表格数据')
       return
@@ -986,7 +1059,7 @@ async function exportExcel() {
   if (!file.value || exporting.value) return
   exporting.value = true
   try {
-    syncFromSpreadsheet(true)
+    await syncBeforeDownload()
     const blob = await request.get(`/files/${file.value.id}/export`, {
       responseType: 'blob',
       timeout: 30000,
@@ -1504,11 +1577,10 @@ onBeforeUnmount(() => {
   border: none;
   border-radius: 4px;
   background: transparent;
-  padding: 2px 4px;
+  padding: 2px 24px;
   color: rgba(255, 255, 255, 0.88);
-  font-size: 11px;
+  font-size: 13px;
   font-family: inherit;
-  text-align: center;
   white-space: nowrap;
   outline: none;
 }
@@ -1550,18 +1622,24 @@ onBeforeUnmount(() => {
 
 .card-del {
   flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  background: rgba(255, 255, 255, 0.14);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  background: transparent;
   color: #fff;
-  border-radius: 5px;
-  padding: 4px 8px;
-  font-size: 12px;
+  border-radius: 50%;
+  padding: 0;
   cursor: pointer;
-  transition: background 0.15s;
+  opacity: 0.85;
+  transition: background 0.15s, opacity 0.15s;
 }
 
 .card-del:hover {
-  background: rgba(255, 255, 255, 0.28);
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.25);
 }
 
 .card-section {
@@ -1661,22 +1739,50 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
-.add-card-btn {
-  grid-column: 1 / -1;
-  border: 1.5px dashed #b9cae4;
-  border-radius: 12px;
-  background: #f7faff;
-  color: #2f7bff;
-  padding: 13px 16px;
-  font-size: 14px;
-  font-weight: 500;
+.field-del {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: #b7c0cf;
+  border-radius: 50%;
+  padding: 0;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: color 0.15s, background 0.15s;
+}
+
+.field-del:hover {
+  color: #e11d48;
+  background: #fff1f2;
+}
+
+.add-card-btn {
+  position: fixed;
+  right: 28px;
+  bottom: 30px;
+  z-index: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border: none;
+  border-radius: 18px;
+  background: #16a34a;
+  color: #fff;
+  box-shadow: 0 8px 22px rgba(22, 163, 74, 0.38);
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
 }
 
 .add-card-btn:hover {
-  border-color: var(--primary);
-  background: #edf4ff;
+  background: #128c3f;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(22, 163, 74, 0.48);
 }
 
 .card-total-bar {
@@ -1743,6 +1849,13 @@ onBeforeUnmount(() => {
   }
   .card-grid {
     grid-template-columns: 1fr;
+  }
+  .add-card-btn {
+    right: 18px;
+    bottom: 18px;
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
   }
   .pdf-frame {
     height: 60vh;
