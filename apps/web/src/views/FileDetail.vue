@@ -137,7 +137,9 @@
           <div class="panel-toolbar">
             <span class="panel-title">在线 Excel 编辑</span>
           </div>
-          <div class="spreadsheet-hint">可直接编辑单元格、插入行列、使用公式；修改后点击右上角「保存」。</div>
+          <div class="spreadsheet-hint">
+            可直接编辑单元格、插入行列、使用公式；相乘用 =PRODUCT(B2,C2) 或 =PRODUCT(B2:C2)，也可点工具栏「函数」插入 PRODUCT；修改后点击右上角「保存」。
+          </div>
           <div v-if="formulaHints.length" class="formula-hint">
             <span class="formula-hint-title">公式提示</span>
             <span v-for="hint in formulaHints" :key="hint.label" class="formula-hint-item">
@@ -151,7 +153,9 @@
           <div class="card-toolbar">
             <span>卡片视图 · 字段名可直接修改</span>
             <div class="card-toolbar-actions">
-              <button class="btn btn-plain btn-sm" type="button" @click="addTotalColumn">＋ 新增合计</button>
+              <button class="btn btn-plain btn-sm" type="button" :disabled="saving" @click="addTotal">
+                {{ saving ? '生成中...' : '＋ 新增合计' }}
+              </button>
               <button class="btn btn-plain btn-sm" type="button" @click="addColumn">＋ 新增字段</button>
             </div>
           </div>
@@ -313,7 +317,6 @@ const spreadsheetRef = ref(null)
 const viewMode = ref('table')
 const keyword = ref('')
 const downloadMenu = ref(null)
-const cardTotalEnabled = ref(false)
 
 let spreadsheet = null
 let toastTimer = null
@@ -411,7 +414,7 @@ const formulaHints = computed(() => {
   if (quantityColumn.value && priceColumn.value && amountColumn.value) {
     const qty = columnLetter(columns.value.indexOf(quantityColumn.value))
     const price = columnLetter(columns.value.indexOf(priceColumn.value))
-    hints.push({ label: `金额（${amountColumn.value}）`, formula: `=${qty}2*${price}2` })
+    hints.push({ label: `金额（${amountColumn.value}）· PRODUCT 相乘`, formula: `=PRODUCT(${qty}2,${price}2)` })
   }
   if (amountColumn.value && totalColumn.value) {
     const amount = columnLetter(columns.value.indexOf(amountColumn.value))
@@ -464,7 +467,7 @@ function computedTotal() {
   return found ? roundAmount(sum) : null
 }
 
-const showTotalBar = computed(() => totalColumns.value.length > 0 || cardTotalEnabled.value)
+const showTotalBar = computed(() => totalColumns.value.length > 0)
 const totalBarLabel = computed(() =>
   totalColumns.value.length ? totalColumns.value.join(' / ') : '合计'
 )
@@ -671,13 +674,31 @@ function addColumn() {
   showToast('已新增一列，字段名可直接修改')
 }
 
-function addTotalColumn() {
-  if (showTotalBar.value) {
-    showToast('合计已汇总在卡片视图最下方')
+async function addTotal() {
+  if (saving.value) return
+  const total = cardTotal.value
+  if (total === null) {
+    showToast('暂无可汇总的金额数据')
     return
   }
-  cardTotalEnabled.value = true
-  showToast('已在页面最下方汇总各卡片金额之和')
+  let col = totalColumn.value
+  if (!col) {
+    if (columns.value.length >= 200) {
+      showToast('最多支持 200 列')
+      return
+    }
+    appendColumn(makeUniqueColumnName('合计'))
+    col = totalColumn.value
+  }
+  const last = rows.value[rows.value.length - 1]
+  if (last && String(last[col] ?? '') === String(total)) {
+    showToast('合计已生成，见卡片视图最下方')
+    return
+  }
+  if (last) last[col] = total
+  dirty.value = true
+  await saveFile()
+  if (!dirty.value) showToast('合计已写入文件与表单，重新打开仍会显示')
 }
 
 function renameColumn(oldCol, event) {
@@ -731,14 +752,15 @@ function deleteRow(rowIndex) {
 }
 
 function destroySpreadsheet() {
-  if (spreadsheet && typeof spreadsheet.destroy === 'function') {
+  const instance = spreadsheet
+  spreadsheet = null
+  if (instance && typeof instance.destroy === 'function') {
     try {
-      spreadsheet.destroy()
+      instance.destroy()
     } catch {
       // ignore
     }
   }
-  spreadsheet = null
   if (spreadsheetRef.value) spreadsheetRef.value.innerHTML = ''
 }
 
@@ -774,9 +796,11 @@ function initSpreadsheet() {
   }
 }
 
-function syncFromSpreadsheet() {
+function syncFromSpreadsheet(force = false) {
   if (!spreadsheet) return
   const data = fromSheetData(spreadsheet.getData())
+  /* 编辑过程中的 change 事件偶尔是中间态，避免把共享数据压缩掉 */
+  if (!force && data.rows.length < rows.value.length) return
   columns.value = data.columns
   rows.value = data.rows
   sheetFormulas = data.formulas
@@ -786,7 +810,7 @@ function syncFromSpreadsheet() {
 function switchView(mode) {
   if (mode === viewMode.value) return
   if (mode === 'card') {
-    syncFromSpreadsheet()
+    syncFromSpreadsheet(true)
     destroySpreadsheet()
     viewMode.value = 'card'
   } else {
@@ -838,7 +862,7 @@ async function saveFile() {
   }
   saving.value = true
   try {
-    syncFromSpreadsheet()
+    syncFromSpreadsheet(true)
     let updated = null
     if (nameChanged) {
       updated = await request.patch(`/files/${file.value.id}`, { name: fileName.value.trim() })
@@ -874,7 +898,7 @@ async function downloadImage() {
   if (!file.value || exportingImage.value) return
   exportingImage.value = true
   try {
-    syncFromSpreadsheet()
+    syncFromSpreadsheet(true)
     if (!columns.value.length) {
       showToast('该文件没有可生成图片的表格数据')
       return
@@ -919,7 +943,7 @@ async function exportExcel() {
   if (!file.value || exporting.value) return
   exporting.value = true
   try {
-    syncFromSpreadsheet()
+    syncFromSpreadsheet(true)
     const blob = await request.get(`/files/${file.value.id}/export`, {
       responseType: 'blob',
       timeout: 30000,

@@ -1,5 +1,29 @@
 import cell from 'x-data-spreadsheet/src/core/cell'
-import { formulam } from 'x-data-spreadsheet/src/core/formula'
+import { baseFormulas, formulam } from 'x-data-spreadsheet/src/core/formula'
+
+/* 注册相乘函数：工具栏「函数」下拉、表格渲染与卡片视图共用一个公式表 */
+if (!formulam.PRODUCT) {
+  const product = {
+    key: 'PRODUCT',
+    title: '相乘',
+    render: (values) => {
+      let result = 1
+      let count = 0
+      const list = values || []
+      list.forEach((value) => {
+        const text = String(value ?? '').trim()
+        if (!text) return
+        const num = Number(text)
+        if (!Number.isFinite(num)) return
+        result *= num
+        count += 1
+      })
+      return count ? result : 0
+    },
+  }
+  baseFormulas.push(product)
+  formulam.PRODUCT = product
+}
 
 export function evaluateCellText(text, getCellText) {
   const src = text == null ? '' : String(text)
