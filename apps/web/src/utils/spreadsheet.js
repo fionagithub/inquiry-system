@@ -1,4 +1,60 @@
-export function toSheetData(columns, rows, sheetName = 'Sheet1') {
+import cell from 'x-data-spreadsheet/src/core/cell'
+import { formulam } from 'x-data-spreadsheet/src/core/formula'
+
+export function evaluateCellText(text, getCellText) {
+  const src = text == null ? '' : String(text)
+  if (!src.startsWith('=')) return src
+  try {
+    const result = cell.render(src, formulam, getCellText)
+    return result === undefined || result === null ? '' : String(result)
+  } catch {
+    return src
+  }
+}
+
+export function evaluateModelFormula(text, columns, rows) {
+  const getCellText = (ci, ri) => {
+    if (ri === 0) return String(columns[ci] ?? '')
+    const row = rows[ri - 1]
+    const col = columns[ci]
+    if (!row || col == null) return ''
+    const value = row[col]
+    return value == null ? '' : String(value)
+  }
+  return evaluateCellText(text, getCellText)
+}
+
+export function evaluateRowData(columns, rows) {
+  const cols = Array.isArray(columns) ? columns : []
+  const source = Array.isArray(rows) ? rows : []
+  const formulas = {}
+  const getCellText = (ci, ri) => {
+    if (ri === 0) return String(cols[ci] ?? '')
+    const row = source[ri - 1]
+    const col = cols[ci]
+    if (!row || col == null) return ''
+    const raw = row[col]
+    return raw == null ? '' : String(raw)
+  }
+
+  const evaluated = source.map((row, rowIndex) => {
+    const next = {}
+    cols.forEach((col, colIndex) => {
+      const raw = row?.[col] == null ? '' : String(row[col])
+      if (raw.startsWith('=')) {
+        formulas[`${rowIndex + 1}:${colIndex}`] = raw
+        next[col] = evaluateCellText(raw, getCellText)
+      } else {
+        next[col] = row?.[col] ?? ''
+      }
+    })
+    return next
+  })
+
+  return { rows: evaluated, formulas }
+}
+
+export function toSheetData(columns, rows, sheetName = 'Sheet1', formulas = {}) {
   const cols = Array.isArray(columns) ? columns : []
   const dataRows = Array.isArray(rows) ? rows : []
   const sheetRows = {}
@@ -14,12 +70,27 @@ export function toSheetData(columns, rows, sheetName = 'Sheet1') {
     cols.forEach((col, colIndex) => setCell(rowIndex + 1, colIndex, row?.[col]))
   })
 
+  Object.entries(formulas).forEach(([key, text]) => {
+    const [ri, ci] = key.split(':').map(Number)
+    if (!Number.isInteger(ri) || !Number.isInteger(ci) || ri < 0 || ci < 0) return
+    const formula = String(text ?? '').trim()
+    if (!formula.startsWith('=')) return
+    if (!sheetRows[ri]) sheetRows[ri] = { cells: {} }
+    sheetRows[ri].cells[ci] = { text: formula }
+  })
+
   return [{ name: sheetName || 'Sheet1', rows: sheetRows }]
 }
 
-export function fromSheetData(sheets) {
+export function fromSheetData(sheets, options = {}) {
+  const evaluate = options.evaluate !== false
   const sheet = Array.isArray(sheets) ? sheets[0] : null
   const sourceRows = sheet?.rows && typeof sheet.rows === 'object' ? sheet.rows : {}
+  const getCellText = (ci, ri) => {
+    const text = sourceRows[ri]?.cells?.[ci]?.text
+    return text == null ? '' : String(text)
+  }
+  const formulas = {}
   const rowIndices = Object.keys(sourceRows)
     .map(Number)
     .filter((index) => Number.isInteger(index) && index >= 0)
@@ -33,7 +104,9 @@ export function fromSheetData(sheets) {
     Object.keys(cells).forEach((key) => {
       const colIndex = Number(key)
       if (!Number.isInteger(colIndex) || colIndex < 0) return
-      line[colIndex] = cells[key]?.text ?? ''
+      const raw = getCellText(colIndex, rowIndex)
+      if (raw.startsWith('=')) formulas[`${rowIndex}:${colIndex}`] = raw
+      line[colIndex] = evaluate ? evaluateCellText(raw, getCellText) : raw
       maxCols = Math.max(maxCols, colIndex + 1)
     })
     matrix[rowIndex] = line
@@ -68,5 +141,5 @@ export function fromSheetData(sheets) {
     rows.push(row)
   }
 
-  return { columns: uniqueColumns, rows, sheetName: sheet?.name || 'Sheet1' }
+  return { columns: uniqueColumns, rows, sheetName: sheet?.name || 'Sheet1', formulas }
 }

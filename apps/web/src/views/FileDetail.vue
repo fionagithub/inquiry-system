@@ -138,13 +138,26 @@
             <span class="panel-title">在线 Excel 编辑</span>
           </div>
           <div class="spreadsheet-hint">可直接编辑单元格、插入行列、使用公式；修改后点击右上角「保存」。</div>
+          <div v-if="formulaHints.length" class="formula-hint">
+            <span class="formula-hint-title">公式提示</span>
+            <span v-for="hint in formulaHints" :key="hint.label" class="formula-hint-item">
+              {{ hint.label }}：{{ hint.formula }}
+            </span>
+          </div>
           <div ref="spreadsheetRef" class="spreadsheet-host"></div>
         </div>
 
         <template v-else>
           <div class="card-toolbar">
             <span>卡片视图 · 字段名可直接修改</span>
-            <button class="btn btn-plain btn-sm" type="button" @click="addColumn">＋ 新增字段</button>
+            <div class="card-toolbar-actions">
+              <button class="btn btn-plain btn-sm" type="button" @click="addTotalColumn">＋ 新增合计</button>
+              <button class="btn btn-plain btn-sm" type="button" @click="addColumn">＋ 新增字段</button>
+            </div>
+          </div>
+          <div v-if="totalColumns.length" class="card-total-bar">
+            <span class="card-total-label">{{ totalColumns.join(' / ') }}</span>
+            <span class="card-total-value">{{ cardTotal === null ? '—' : cardTotal }}</span>
           </div>
           <div class="card-grid">
             <article v-for="(item, vIdx) in visibleRows" :key="item.index" class="record-card">
@@ -190,7 +203,7 @@
                       class="field-input"
                       :class="{ 'is-price': isPriceColumn(col), 'is-total': isTotalColumn(col) }"
                       type="text"
-                      :value="rawValue(item.row, col)"
+                      :value="displayValue(item.row, col)"
                       @focus="clearKeyword"
                       @input="updateCell(item.index, col, $event.target.value)"
                     />
@@ -277,7 +290,7 @@ import zhCN from 'x-data-spreadsheet/src/locale/zh-cn'
 import 'x-data-spreadsheet/dist/xspreadsheet.css'
 import request, { apiUrl } from '../api/request'
 import { categoryIcon, categoryLabel, formatSize, formatTime } from '../utils/file'
-import { fromSheetData, toSheetData } from '../utils/spreadsheet'
+import { evaluateModelFormula, evaluateRowData, fromSheetData, toSheetData } from '../utils/spreadsheet'
 import { imageFileName, renderTableImageBlob, saveBlob } from '../utils/tableImage'
 
 Spreadsheet.locale('zh-cn', zhCN)
@@ -302,6 +315,8 @@ const downloadMenu = ref(null)
 
 let spreadsheet = null
 let toastTimer = null
+let sheetFormulas = {}
+let syncingSheet = false
 
 const fileId = computed(() => route.params.id)
 const hasTable = computed(() => file.value?.category === 'excel' && columns.value.length > 0)
@@ -343,6 +358,187 @@ const intentItems = computed(() => {
     .filter((item) => item.value)
 })
 
+/* -------------------- 数量 / 单价 / 金额 / 总计 -------------------- */
+
+const FIELD_KINDS = [
+  {
+    kind: 'total',
+    words: ['总计', '合计', '汇总', '总额', '共计', '总和', '总数', '累计', '小计', '合共', '总金额', '总价', '全额'],
+  },
+  { kind: 'amount', words: ['金额', '价款', '费用', '价钱'] },
+  { kind: 'quantity', words: ['数量', '件数', '个数', '数目'] },
+  { kind: 'price', words: ['单价', '价格', '售价', '单位价'] },
+]
+
+function columnKind(col) {
+  const name = String(col ?? '')
+  for (const group of FIELD_KINDS) {
+    if (group.words.some((word) => name.includes(word))) return group.kind
+  }
+  return ''
+}
+
+function columnsOfKind(kind) {
+  return columns.value.filter((col) => columnKind(col) === kind)
+}
+
+const quantityColumns = computed(() => columnsOfKind('quantity'))
+const priceColumns = computed(() => columnsOfKind('price'))
+const amountColumns = computed(() => columnsOfKind('amount'))
+const totalColumns = computed(() => columnsOfKind('total'))
+const quantityColumn = computed(() => quantityColumns.value[0] || '')
+const priceColumn = computed(() => priceColumns.value[0] || '')
+const amountColumn = computed(() => amountColumns.value[0] || '')
+const totalColumn = computed(() => totalColumns.value[0] || '')
+
+function columnLetter(index) {
+  let num = index + 1
+  let letter = ''
+  while (num > 0) {
+    const rest = (num - 1) % 26
+    letter = String.fromCharCode(65 + rest) + letter
+    num = Math.floor((num - 1) / 26)
+  }
+  return letter
+}
+
+const formulaHints = computed(() => {
+  const hints = []
+  if (quantityColumn.value && priceColumn.value && amountColumn.value) {
+    const qty = columnLetter(columns.value.indexOf(quantityColumn.value))
+    const price = columnLetter(columns.value.indexOf(priceColumn.value))
+    hints.push({ label: `金额（${amountColumn.value}）`, formula: `=${qty}2*${price}2` })
+  }
+  if (amountColumn.value && totalColumn.value) {
+    const amount = columnLetter(columns.value.indexOf(amountColumn.value))
+    const lastRow = Math.max(2, rows.value.length + 1)
+    hints.push({
+      label: `总计（${totalColumn.value}）`,
+      formula: `=SUM(${amount}2:${amount}${lastRow})`,
+    })
+  }
+  return hints
+})
+
+function toNumber(value) {
+  if (value === '' || value === null || value === undefined) return null
+  const text = String(value).trim()
+  if (!text || !/^-?\d+(\.\d+)?$/.test(text)) return null
+  const num = Number(text)
+  return Number.isFinite(num) ? num : null
+}
+
+function roundAmount(value) {
+  return Math.round((value + Number.EPSILON) * 100) / 100
+}
+
+function computedAmount(row) {
+  if (!quantityColumn.value || !priceColumn.value) return null
+  const quantity = toNumber(row?.[quantityColumn.value])
+  const price = toNumber(row?.[priceColumn.value])
+  if (quantity === null || price === null) return null
+  return roundAmount(quantity * price)
+}
+
+function displayedAmount(row) {
+  const computed = computedAmount(row)
+  if (computed !== null) return computed
+  if (!amountColumn.value) return null
+  return toNumber(row?.[amountColumn.value])
+}
+
+function computedTotal() {
+  let sum = 0
+  let found = false
+  rows.value.forEach((row) => {
+    const amount = displayedAmount(row)
+    if (amount !== null) {
+      sum += amount
+      found = true
+    }
+  })
+  return found ? roundAmount(sum) : null
+}
+
+const cardTotal = computed(() => {
+  if (!totalColumns.value.length) return null
+  const computed = computedTotal()
+  if (computed !== null) return computed
+  for (let index = rows.value.length - 1; index >= 0; index--) {
+    for (const col of totalColumns.value) {
+      const value = toNumber(rows.value[index]?.[col])
+      if (value !== null) return value
+    }
+  }
+  return null
+})
+
+function displayValue(row, col) {
+  const stored = row?.[col]
+  const isEmpty = stored === '' || stored === null || stored === undefined
+  if (!isEmpty) return rawValue(row, col)
+  const kind = columnKind(col)
+  if (kind === 'amount') {
+    const amount = computedAmount(row)
+    return amount === null ? '' : String(amount)
+  }
+  if (kind === 'total') {
+    const total = cardTotal.value
+    return total === null ? '' : String(total)
+  }
+  return ''
+}
+
+/* 自动把公式 / 数量×单价的结果反填到共享数据，保证表格视图与卡片视图一致 */
+function recomputeFormulaValues() {
+  Object.entries(sheetFormulas).forEach(([key, formula]) => {
+    const [ri, ci] = key.split(':').map(Number)
+    const row = rows.value[ri - 1]
+    const col = columns.value[ci]
+    if (!row || col == null) return
+    row[col] = evaluateModelFormula(formula, columns.value, rows.value)
+  })
+}
+
+function backfillComputedValues() {
+  const amount = amountColumn.value
+  if (amount) {
+    rows.value.forEach((row) => {
+      if (row?.[amount] !== '' && row?.[amount] !== null && row?.[amount] !== undefined) return
+      const value = computedAmount(row)
+      if (value !== null) row[amount] = value
+    })
+  }
+  recomputeFormulaValues()
+}
+
+let lastFormulaWarning = { message: '', time: 0 }
+function warnFormula(message) {
+  const now = Date.now()
+  if (message === lastFormulaWarning.message && now - lastFormulaWarning.time < 1200) return
+  lastFormulaWarning = { message, time: now }
+  showToast(message)
+}
+
+function checkFormulaValue(row, col, raw) {
+  const kind = columnKind(col)
+  if (kind !== 'amount' && kind !== 'total') return
+  const text = String(raw ?? '').trim()
+  if (!text) return
+  const entered = toNumber(text)
+  if (entered === null) {
+    warnFormula(`「${col}」应为数字`)
+    return
+  }
+  const expected = kind === 'amount' ? computedAmount(row) : computedTotal()
+  if (expected === null || Math.abs(entered - expected) <= 0.005) return
+  warnFormula(
+    kind === 'amount'
+      ? `「${col}」应等于 数量×单价，建议填 ${expected}`
+      : `「${col}」应等于全部金额之和，建议填 ${expected}`
+  )
+}
+
 function showToast(message) {
   toast.value = message
   if (toastTimer) clearTimeout(toastTimer)
@@ -354,11 +550,11 @@ function showToast(message) {
 /* -------------------- 卡片视图编辑 -------------------- */
 
 function isPriceColumn(col) {
-  return /单价|价格/.test(String(col))
+  return columnKind(col) === 'price'
 }
 
 function isTotalColumn(col) {
-  return /总额|合计|小计/.test(String(col))
+  return columnKind(col) === 'total'
 }
 
 function rawValue(row, col) {
@@ -382,8 +578,42 @@ function parseCellValue(raw) {
 function updateCell(rowIndex, col, raw) {
   const row = rows.value[rowIndex]
   if (!row) return
-  row[col] = parseCellValue(raw)
+  const text = String(raw ?? '')
+  const colIndex = columns.value.indexOf(col)
+  const key = `${rowIndex + 1}:${colIndex}`
+
+  if (text.startsWith('=')) {
+    sheetFormulas[key] = text
+    row[col] = evaluateModelFormula(text, columns.value, rows.value)
+  } else {
+    delete sheetFormulas[key]
+    row[col] = parseCellValue(raw)
+    checkFormulaValue(row, col, raw)
+  }
+  recomputeFormulaValues()
   dirty.value = true
+}
+
+function rowsWithFormulas() {
+  return rows.value.map((row, rowIndex) => {
+    const copy = { ...row }
+    columns.value.forEach((col, colIndex) => {
+      const formula = sheetFormulas[`${rowIndex + 1}:${colIndex}`]
+      if (formula) copy[col] = formula
+    })
+    return copy
+  })
+}
+
+function remapFormulasAfterRowDelete(rowIndex) {
+  const deletedSheetRow = rowIndex + 1
+  const next = {}
+  Object.entries(sheetFormulas).forEach(([key, formula]) => {
+    const [ri, ci] = key.split(':').map(Number)
+    if (ri === deletedSheetRow) return
+    next[`${ri > deletedSheetRow ? ri - 1 : ri}:${ci}`] = formula
+  })
+  sheetFormulas = next
 }
 
 function padIndex(num) {
@@ -407,18 +637,34 @@ function makeUniqueColumnName(base) {
   return name
 }
 
-function addColumn() {
-  if (columns.value.length >= 200) {
-    showToast('最多支持 200 列')
-    return
-  }
-  const name = makeUniqueColumnName('新列')
+function appendColumn(name) {
   columns.value.push(name)
   rows.value.forEach((row) => {
     row[name] = ''
   })
   dirty.value = true
+}
+
+function addColumn() {
+  if (columns.value.length >= 200) {
+    showToast('最多支持 200 列')
+    return
+  }
+  appendColumn(makeUniqueColumnName('新列'))
   showToast('已新增一列，字段名可直接修改')
+}
+
+function addTotalColumn() {
+  if (columns.value.length >= 200) {
+    showToast('最多支持 200 列')
+    return
+  }
+  if (totalColumns.value.length) {
+    showToast('已存在合计字段，合计值显示在下方')
+    return
+  }
+  appendColumn(makeUniqueColumnName('合计'))
+  showToast('已新增合计字段，合计值显示在下一行')
 }
 
 function renameColumn(oldCol, event) {
@@ -466,6 +712,7 @@ function addRow() {
 function deleteRow(rowIndex) {
   if (rowIndex < 0 || rowIndex >= rows.value.length) return
   rows.value.splice(rowIndex, 1)
+  remapFormulasAfterRowDelete(rowIndex)
   dirty.value = true
   showToast('已删除一行，保存更新文件后生效')
 }
@@ -498,9 +745,15 @@ function initSpreadsheet() {
     row: { len: 200, height: 26 },
     col: { len: 40, width: 110, indexWidth: 60, minWidth: 60 },
   })
-  spreadsheet.loadData(toSheetData(columns.value, rows.value, file.value?.sheetName || 'Sheet1'))
+  syncingSheet = true
+  spreadsheet.loadData(
+    toSheetData(columns.value, rows.value, file.value?.sheetName || 'Sheet1', sheetFormulas)
+  )
+  syncingSheet = false
   spreadsheet.change(() => {
+    if (syncingSheet) return
     dirty.value = true
+    syncFromSpreadsheet()
   })
   } catch (err) {
     console.error('[FileDetail] spreadsheet init failed', err)
@@ -513,6 +766,8 @@ function syncFromSpreadsheet() {
   const data = fromSheetData(spreadsheet.getData())
   columns.value = data.columns
   rows.value = data.rows
+  sheetFormulas = data.formulas
+  backfillComputedValues()
 }
 
 function switchView(mode) {
@@ -539,15 +794,18 @@ async function loadDetail() {
     const data = await request.get(`/files/${fileId.value}`)
     const cols = Array.isArray(data.columns) ? data.columns : []
     const rs = Array.isArray(data.rows) ? data.rows : []
-    file.value = { ...data, columns: cols, rows: rs }
+    const evaluated = evaluateRowData(cols, rs)
+    file.value = { ...data, columns: cols, rows: evaluated.rows }
     fileName.value = data.originalName || ''
     columns.value = cols
-    rows.value = rs
+    rows.value = evaluated.rows
+    sheetFormulas = evaluated.formulas
   } catch (err) {
     file.value = null
     fileName.value = ''
     columns.value = []
     rows.value = []
+    sheetFormulas = {}
     error.value = err?.response?.data?.message || '文件详情加载失败'
   } finally {
     loading.value = false
@@ -576,7 +834,7 @@ async function saveFile() {
     if (hasTable.value && dirty.value) {
       updated = await request.put(`/files/${file.value.id}`, {
         columns: columns.value,
-        rows: rows.value,
+        rows: rowsWithFormulas(),
       })
     }
     if (updated) file.value = { ...file.value, ...updated }
@@ -861,6 +1119,28 @@ onBeforeUnmount(() => {
   background: #f8fafc;
 }
 
+.formula-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  border-bottom: 1px solid #eef2f8;
+  background: #fffaf0;
+  font-size: 12px;
+  color: #8a6218;
+}
+
+.formula-hint-title {
+  font-weight: 600;
+  color: #b26a00;
+}
+
+.formula-hint-item {
+  font-family: Consolas, 'Courier New', monospace;
+  word-break: break-all;
+}
+
 .spreadsheet-host {
   width: 100%;
   min-height: 560px;
@@ -1080,6 +1360,12 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   color: #6b7280;
   font-size: 12.5px;
+}
+
+.card-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .card-grid {
@@ -1311,6 +1597,29 @@ onBeforeUnmount(() => {
 .add-card-btn:hover {
   border-color: var(--primary);
   background: #edf4ff;
+}
+
+.card-total-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border: 1px solid #dbe7f7;
+  border-radius: 10px;
+  background: #eef5ff;
+}
+
+.card-total-label {
+  color: #4b5563;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.card-total-value {
+  color: var(--primary-dark);
+  font-size: 18px;
+  font-weight: 700;
 }
 
 .empty-inline {
