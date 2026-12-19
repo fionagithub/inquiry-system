@@ -155,10 +155,6 @@
               <button class="btn btn-plain btn-sm" type="button" @click="addColumn">＋ 新增字段</button>
             </div>
           </div>
-          <div v-if="totalColumns.length" class="card-total-bar">
-            <span class="card-total-label">{{ totalColumns.join(' / ') }}</span>
-            <span class="card-total-value">{{ cardTotal === null ? '—' : cardTotal }}</span>
-          </div>
           <div class="card-grid">
             <article v-for="(item, vIdx) in visibleRows" :key="item.index" class="record-card">
               <header class="card-head">
@@ -217,6 +213,11 @@
             <div v-if="!visibleRows.length" class="empty-inline card-empty">
               {{ rows.length ? '没有匹配的数据，换个关键字试试' : '暂无数据，点击「新增记录」开始录入' }}
             </div>
+          </div>
+
+          <div v-if="showTotalBar" class="card-total-bar">
+            <span class="card-total-label">{{ totalBarLabel }}</span>
+            <span class="card-total-value">{{ cardTotal === null ? '—' : cardTotal }}</span>
           </div>
         </template>
       </template>
@@ -312,6 +313,7 @@ const spreadsheetRef = ref(null)
 const viewMode = ref('table')
 const keyword = ref('')
 const downloadMenu = ref(null)
+const cardTotalEnabled = ref(false)
 
 let spreadsheet = null
 let toastTimer = null
@@ -325,7 +327,9 @@ const isPdf = computed(() => file.value?.category === 'pdf')
 const isExcel = computed(() => file.value?.category === 'excel')
 const rawUrl = computed(() => (file.value ? apiUrl(`/files/${file.value.id}/raw`) : ''))
 const primaryColumn = computed(() => columns.value[0] || '')
-const otherColumns = computed(() => columns.value.slice(1))
+const otherColumns = computed(() =>
+  columns.value.slice(1).filter((col) => columnKind(col) !== 'total')
+)
 const visibleRows = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
   return rows.value
@@ -460,10 +464,23 @@ function computedTotal() {
   return found ? roundAmount(sum) : null
 }
 
+const showTotalBar = computed(() => totalColumns.value.length > 0 || cardTotalEnabled.value)
+const totalBarLabel = computed(() =>
+  totalColumns.value.length ? totalColumns.value.join(' / ') : '合计'
+)
+
 const cardTotal = computed(() => {
-  if (!totalColumns.value.length) return null
-  const computed = computedTotal()
-  if (computed !== null) return computed
+  let sum = 0
+  let found = false
+  rows.value.forEach((row) => {
+    const stored = amountColumn.value ? toNumber(row?.[amountColumn.value]) : null
+    const amount = stored !== null ? stored : computedAmount(row)
+    if (amount !== null) {
+      sum += amount
+      found = true
+    }
+  })
+  if (found) return roundAmount(sum)
   for (let index = rows.value.length - 1; index >= 0; index--) {
     for (const col of totalColumns.value) {
       const value = toNumber(rows.value[index]?.[col])
@@ -655,16 +672,12 @@ function addColumn() {
 }
 
 function addTotalColumn() {
-  if (columns.value.length >= 200) {
-    showToast('最多支持 200 列')
+  if (showTotalBar.value) {
+    showToast('合计已汇总在卡片视图最下方')
     return
   }
-  if (totalColumns.value.length) {
-    showToast('已存在合计字段，合计值显示在下方')
-    return
-  }
-  appendColumn(makeUniqueColumnName('合计'))
-  showToast('已新增合计字段，合计值显示在下一行')
+  cardTotalEnabled.value = true
+  showToast('已在页面最下方汇总各卡片金额之和')
 }
 
 function renameColumn(oldCol, event) {
